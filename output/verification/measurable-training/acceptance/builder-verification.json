@@ -1,0 +1,24 @@
+{
+  "version": "1.0.0",
+  "source": {
+    "recordSetSha256": "6deb98c8a8b66359f5e2b0a015b9e64fd6fb12892c2ece079ab87d8ad254db77",
+    "rawMatchCacheSetSha256": "807102efd73d9ed360ec7c5a773cb6cc97d9cc76d5164a053c5664775e2b2c76",
+    "contentSha256": "71de55a3f444d454fc33b5d43a068e73929286e81adea7ffb823a933603dcd7e"
+  },
+  "checks": {
+    "deterministicBuild": true,
+    "categoryCounts50": true,
+    "roleGoalEligibility": true,
+    "pooledDeathReference": true,
+    "legacyFiveMetricsPreserved": true,
+    "sourceInputsUnchanged": true,
+    "noParticipantIdentifiersOrRawStats": true,
+    "writtenContentMatchesVerifiedBuild": true
+  },
+  "passed": true,
+  "outputs": {
+    "summary": "/tmp/training-acceptance-summary.json",
+    "benchmark": "/tmp/training-acceptance-benchmarks.json",
+    "contentSha256": "71de55a3f444d454fc33b5d43a068e73929286e81adea7ffb823a933603dcd7e"
+  }
+}

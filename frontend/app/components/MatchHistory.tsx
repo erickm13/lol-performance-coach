@@ -1,14 +1,15 @@
 "use client";
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { useResource } from "../lib/useResource";
 import { useDataDragon } from "../lib/useDataDragon";
 import {
   duration,
-  type HistoryResponse,
   matchDate,
+  type MatchRole,
   queueName,
 } from "../lib/matches";
+import { roleLabel, TRAINING_ROLES } from "../lib/trainingEvaluation";
+import { useMatchHistory } from "../lib/useMatchHistory";
 import { ChampionIcon } from "./ChampionIcon";
 import { MatchBuild, MatchSpells } from "./MatchLoadout";
 import { ScreenState } from "./ScreenState";
@@ -20,21 +21,33 @@ import { useAiChat } from "./AiChatContext";
 export function MatchHistory() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState("all");
-  const [queue, setQueue] = useState("all");
-  const resource = useResource<HistoryResponse>(
-    `/riot/matches?page=${page}&limit=10&result=${result}&queue=${queue}`,
-  );
+  const [limit, setLimit] = useState(20);
+  const [result, setResult] = useState<"all" | "win" | "loss">("all");
+  const [queue, setQueue] = useState<
+    "all" | "solo" | "flex" | "normal" | "aram"
+  >("all");
+  const [role, setRole] = useState<MatchRole | "all">("all");
+  const resource = useMatchHistory({ page, limit, result, queue, role });
   const assets = useDataDragon();
   const { openChat } = useAiChat();
-  const { data, error, loading, reload } = resource;
+  const {
+    data,
+    error,
+    loading,
+    refresh: reload,
+    loadMore,
+    loadingMore,
+    loadMoreError,
+    loadMoreResult,
+  } = resource;
   const pages = data?.pagination.pages ?? 0;
   const current = data?.pagination.page ?? page;
   const numbered = Array.from(
     { length: Math.min(pages, 5) },
     (_, i) => Math.max(1, Math.min(current - 2, pages - 4)) + i,
   );
-  const filtered = result !== "all" || queue !== "all";
+  const filtered = result !== "all" || queue !== "all" || role !== "all";
+  const storedTotal = data?.storedTotal ?? data?.pagination.total ?? 0;
   function goToPage(value: number) {
     setPage(value);
     resultsRef.current?.focus({ preventScroll: true });
@@ -63,7 +76,7 @@ export function MatchHistory() {
             className="rune-field"
             value={result}
             onChange={(e) => {
-              setResult(e.target.value);
+              setResult(e.target.value as "all" | "win" | "loss");
               setPage(1);
             }}
           >
@@ -78,7 +91,7 @@ export function MatchHistory() {
             className="rune-field"
             value={queue}
             onChange={(e) => {
-              setQueue(e.target.value);
+              setQueue(e.target.value as "all" | "solo" | "flex" | "normal" | "aram");
               setPage(1);
             }}
           >
@@ -89,11 +102,47 @@ export function MatchHistory() {
             <option value="aram">ARAM</option>
           </select>
         </label>
+        <label>
+          <span>Posición</span>
+          <select
+            className="rune-field"
+            value={role}
+            onChange={(event) => {
+              setRole(event.currentTarget.value as MatchRole | "all");
+              setPage(1);
+            }}
+          >
+            <option value="all">Todas las posiciones</option>
+            {TRAINING_ROLES.map((item) => (
+              <option key={item} value={item}>{roleLabel(item)}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Partidas por página</span>
+          <select
+            className="rune-field"
+            value={limit}
+            onChange={(event) => {
+              setLimit(Number(event.currentTarget.value));
+              setPage(1);
+            }}
+          >
+            {[10, 20, 50].map((value) => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </select>
+        </label>
         {data && (
-          <p className="page-sub">
-            <CountUp value={data.pagination.total} startOnView />{" "}
-            {filtered ? "partidas coinciden" : "partidas guardadas"}
-          </p>
+          <div className="history-counts" aria-live="polite">
+            <p className="page-sub">
+              <CountUp value={data.pagination.total} startOnView />{" "}
+              resultados en esta selección
+            </p>
+            <p className="page-sub">
+              <CountUp value={storedTotal} startOnView /> guardadas en total
+            </p>
+          </div>
         )}
         {filtered && (
           <button
@@ -102,6 +151,7 @@ export function MatchHistory() {
             onClick={() => {
               setResult("all");
               setQueue("all");
+              setRole("all");
               setPage(1);
             }}
           >
@@ -109,6 +159,44 @@ export function MatchHistory() {
           </button>
         )}
       </div>
+      {data?.linked && (
+        <section className="history-load-more section-surface" aria-label="Importar más partidas">
+          <div>
+            <strong>¿Quieres revisar más partidas de Riot?</strong>
+            <p className="page-sub">
+              Carga hasta 20 partidas nuevas desde Riot. Esto puede tardar por los límites de consulta; la página conserva tus filtros.
+            </p>
+            {loadMoreResult && (
+              <p className="history-load-more-result" role="status">
+                {loadMoreResult.message ?? (loadMoreResult.loaded > 0
+                  ? `Se guardaron ${loadMoreResult.loaded} partidas nuevas; ${loadMoreResult.alreadyStored} ya estaban guardadas.`
+                  : `Riot no devolvió partidas nuevas. ${loadMoreResult.alreadyStored} ya estaban guardadas.`)}
+                {loadMoreResult.partial ? " La importación quedó parcial." : ""}
+              </p>
+            )}
+            {loadMoreError && (
+              <p className="history-load-more-error" role="alert">
+                {loadMoreError} Tus partidas guardadas y filtros se mantienen.
+              </p>
+            )}
+          </div>
+          <button
+            className="btn-outline"
+            type="button"
+            disabled={loadingMore || loadMoreResult?.hasMore === false}
+            onClick={() => {
+              setPage(1);
+              void loadMore();
+            }}
+          >
+            {loadingMore
+              ? "Consultando Riot…"
+              : loadMoreResult?.hasMore === false
+              ? "No hay más partidas de Riot"
+              : "Cargar más partidas de Riot"}
+          </button>
+        </section>
+      )}
       {data?.summary && data.linked && (
         <section
           className="history-summary section-surface"
@@ -180,9 +268,9 @@ export function MatchHistory() {
         role="region"
         aria-label="Resultados del historial"
       >
-        {loading
+        {loading && !data
           ? <ScreenState title="Cargando historial…" />
-          : error
+          : error && !data
           ? (
             <ScreenState title="No pudimos cargar el historial" retry={reload}>
               {error}
@@ -199,17 +287,12 @@ export function MatchHistory() {
           )
           : !data.matches.length
           ? (
-            data.storedTotal === 0 || !filtered
+            storedTotal === 0 || !filtered
               ? (
                 <ScreenState
                   title="Todavía no tienes partidas guardadas"
-                  link={{
-                    href: "/dashboard",
-                    label: "Actualizar mis partidas",
-                  }}
                 >
-                  Sincroniza tu cuenta desde el dashboard para empezar tu
-                  historial.
+                  Usa «Cargar más partidas de Riot» para buscar más de tu historial. Si Riot todavía no devuelve partidas, podrás volver a intentarlo más tarde.
                 </ScreenState>
               )
               : (
@@ -221,6 +304,14 @@ export function MatchHistory() {
           )
           : (
             <>
+              {loading && (
+                <p className="history-refresh-status" role="status">Actualizando el historial…</p>
+              )}
+              {error && (
+                <p className="history-refresh-error" role="alert">
+                  No se pudo actualizar la lista. Conservamos las partidas que ya estaban cargadas. {error}
+                </p>
+              )}
               <div className="history-list">
                 {data.matches.map((m, index) => (
                   <article
@@ -314,7 +405,7 @@ export function MatchHistory() {
                   </article>
                 ))}
               </div>
-              <nav
+              {pages > 0 && <nav
                 className="history-pagination"
                 aria-label="Páginas del historial"
               >
@@ -345,7 +436,7 @@ export function MatchHistory() {
                 <span className="history-page-label">
                   Página {current} de {pages}
                 </span>
-              </nav>
+              </nav>}
             </>
           )}
       </div>

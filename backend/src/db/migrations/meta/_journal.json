@@ -85,6 +85,20 @@
       "when": 1795131235670,
       "tag": "0011_legal_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797209274847,
+      "tag": "0012_serious_queen_noir",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797216697896,
+      "tag": "0013_flawless_magneto",
+      "breakpoints": true
     }
   ]
 }

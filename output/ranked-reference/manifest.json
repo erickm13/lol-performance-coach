@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "status": "complete",
+  "createdAt": "2026-12-13T23:00:01Z",
+  "updatedAt": "2026-12-13T23:27:10Z",
+  "lastRunStartedAt": "2026-12-13T23:20:40Z",
+  "lastRunFinishedAt": "2026-12-13T23:27:09Z",
+  "lastRunElapsedSeconds": 390.668,
+  "lastRequestAt": "2026-12-13T23:27:03Z",
+  "regionRouting": {
+    "leagueV4": "la1",
+    "matchV5": "americas"
+  },
+  "selectionFilters": {
+    "tiers": [
+      "BRONZE",
+      "SILVER",
+      "GOLD",
+      "PLATINUM",
+      "EMERALD",
+      "DIAMOND"
+    ],
+    "seedDivisions": [
+      "II",
+      "III"
+    ],
+    "queueId": 420,
+    "roleField": "teamPosition",
+    "minimumDurationSeconds": 900,
+    "excludeEarlySurrenderRemakes": true,
+    "candidateMatchIdsInitiallyPerSeed": 3,
+    "maximumCandidatesPerSeed": 100,
+    "maximumAcceptedAppearancesPerPlayerPerTier": 5,
+    "crossTierMatchReuse": "forbidden; first tier to inspect a match owns its assignment"
+  },
+  "labeling": {
+    "rankLabelMethod": "seed-account-tier",
+    "caveat": "Every participant in an accepted match inherits the seed account tier; participant ranks were not looked up.",
+    "seedDivisionDateAndProvenanceIncluded": true
+  },
+  "metricCaveats": {
+    "deathsBefore10": "Unavailable; match timelines were not requested and stored as null.",
+    "killParticipation": "Derived from participant kills and assists divided by team participant kills when available."
+  },
+  "counts": {
+    "totalRecords": 1500,
+    "uniqueMatches": 165,
+    "uniqueParticipants": 1375,
+    "byTier": {
+      "BRONZE": 250,
+      "SILVER": 250,
+      "GOLD": 250,
+      "PLATINUM": 250,
+      "EMERALD": 250,
+      "DIAMOND": 250
+    },
+    "byTierAndRole": {
+      "BRONZE": {
+        "TOP": 50,
+        "JUNGLE": 50,
+        "MIDDLE": 50,
+        "BOTTOM": 50,
+        "UTILITY": 50
+      },
+      "SILVER": {
+        "TOP": 50,
+        "JUNGLE": 50,
+        "MIDDLE": 50,
+        "BOTTOM": 50,
+        "UTILITY": 50
+      },
+      "GOLD": {
+        "TOP": 50,
+        "JUNGLE": 50,
+        "MIDDLE": 50,
+        "BOTTOM": 50,
+        "UTILITY": 50
+      },
+      "PLATINUM": {
+        "TOP": 50,
+        "JUNGLE": 50,
+        "MIDDLE": 50,
+        "BOTTOM": 50,
+        "UTILITY": 50
+      },
+      "EMERALD": {
+        "TOP": 50,
+        "JUNGLE": 50,
+        "MIDDLE": 50,
+        "BOTTOM": 50,
+        "UTILITY": 50
+      },
+      "DIAMOND": {
+        "TOP": 50,
+        "JUNGLE": 50,
+        "MIDDLE": 50,
+        "BOTTOM": 50,
+        "UTILITY": 50
+      }
+    }
+  },
+  "requestStats": {
+    "httpAttempts": 236,
+    "successfulResponses": 234,
+    "retries": 0,
+    "byEndpoint": {
+      "league_entries": {
+        "attempts": 14,
+        "successes": 12
+      },
+      "match_ids": {
+        "attempts": 57,
+        "successes": 57
+      },
+      "match_details": {
+        "attempts": 165,
+        "successes": 165
+      }
+    },
+    "byStatus": {
+      "403": 2,
+      "200": 234
+    },
+    "throttleSleepSeconds": 33.284,
+    "lastRequestAt": "2026-12-13T23:27:03Z"
+  },
+  "resumeCommand": "python3 scripts/collect_ranked_reference.py --resume",
+  "artifacts": {
+    "summary": "summary.json",
+    "state": "state.json",
+    "matchDetailCache": "cache/match_details/{matchId}.json",
+    "records": "records/{TIER}/{ROLE}.json and .csv"
+  }
+}
