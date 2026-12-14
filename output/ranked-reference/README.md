@@ -26,6 +26,8 @@ La [verificación guardada](../verification/measurable-training/benchmarks/verif
 
 ## Archivos
 
+`records/`, `cache/` y `state.json` no están en el repositorio: contienen Riot IDs y PUUID de otros jugadores, y el repositorio es público. Se generan en local al ejecutar el recolector y `.gitignore` los excluye. Sin ellos, `build_training_benchmarks.py --verify` no puede recalcular los agregados; el archivo versionado `rankedBenchmarks.json` sigue siendo la referencia que usa la aplicación.
+
 | Ruta | Contenido |
 | --- | --- |
 | `records/{TIER}/{ROLE}.json` y `.csv` | Observaciones filtradas por tier y rol. El CSV serializa los campos anidados como JSON. |

@@ -16,3 +16,13 @@ dist/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Riot ranked reference raw data: contains other players' Riot IDs and PUUIDs.
+# Only the aggregated backend/src/analysis/data/rankedBenchmarks.json is versioned.
+output/ranked-reference/cache/
+output/ranked-reference/records/
+output/ranked-reference/state.json
+output/ranked-reference/.state.json.*.tmp
+output/local-runtime/
+__pycache__/
+*.pyc

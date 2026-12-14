@@ -311,9 +311,17 @@ class TrainingBenchmarkAcceptanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             test_builder_uses_pooled_deaths_and_keeps_missing_values_out_of_coverage(Path(directory))
 
+    @unittest.skipUnless(
+        (DEFAULT_INPUT_DIR / "records").is_dir(),
+        "raw ranked records are local-only (they contain player identifiers)",
+    )
     def test_checked_in_reference_is_complete_provenanced_reproducible_and_sanitized(self) -> None:
         test_checked_in_reference_is_complete_provenanced_reproducible_and_sanitized()
 
+    @unittest.skipUnless(
+        (DEFAULT_INPUT_DIR / "records").is_dir(),
+        "raw ranked records are local-only (they contain player identifiers)",
+    )
     def test_reference_build_does_not_mutate_raw_records_or_match_caches(self) -> None:
         test_reference_build_does_not_mutate_raw_records_or_match_caches()
 
