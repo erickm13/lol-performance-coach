@@ -18,8 +18,8 @@ Deno.test("runMigrations crea las 18 tablas del modelo entidad-relación", async
   assertEquals(tableNames, [
     "auth_tokens",
     "ingestion_jobs",
-    "match_history_cursors",
     "live_draft_connections",
+    "match_history_cursors",
     "match_metrics",
     "match_participants",
     "match_teammates",

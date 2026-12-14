@@ -24,7 +24,6 @@ import {
   getRankEligibility,
   isTrainingRole,
   planTrainingGoals,
-  REQUIRED_TRAINING_MATCHES,
   TRAINING_BENCHMARKS,
   TRAINING_ROLES,
   type RankEligibility,
@@ -1261,7 +1260,7 @@ export async function prepareTrainingReplay(
   return await request;
 }
 
-async function evaluationValues(input: {
+function evaluationValues(input: {
   replay: ReplayRow;
   blockNumber: 1 | 2 | 3;
   selected: readonly ReplayMatchSnapshot[];
@@ -1364,7 +1363,7 @@ export async function advanceTrainingReplay(
     const previous = currentEvaluations.find((item) =>
       item.blockNumber === block - 1
     ) ?? null;
-    const values = await evaluationValues({
+    const values = evaluationValues({
       replay: current,
       blockNumber: block,
       selected,

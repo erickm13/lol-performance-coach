@@ -1,3 +1,5 @@
+// Riot mocks keep the async signature of the real dependencies.
+// deno-lint-ignore-file require-await
 import "./test_setup.ts";
 import { assert, assertEquals, assertExists } from "jsr:@std/assert@^1.0.0";
 import { and, eq } from "npm:drizzle-orm@^0.36.0";

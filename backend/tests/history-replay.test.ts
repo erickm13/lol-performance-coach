@@ -1,6 +1,8 @@
+// Riot mocks keep the async signature of the real dependencies.
+// deno-lint-ignore-file require-await
 import "./test_setup.ts";
 import { assert, assertEquals, assertExists } from "jsr:@std/assert@^1.0.0";
-import { and, count, eq } from "npm:drizzle-orm@^0.36.0";
+import { count, eq, inArray } from "npm:drizzle-orm@^0.36.0";
 import { app } from "../src/app.ts";
 import { signSessionToken } from "../src/auth/jwt.ts";
 import {
@@ -33,7 +35,6 @@ import {
 } from "../src/riot/ingest.ts";
 import type {
   RiotAccount,
-  RiotLeagueEntry,
   RiotMatch,
   RiotMatchParticipant,
 } from "../src/riot/client.ts";
@@ -191,11 +192,6 @@ async function seedStoredHistory(
   });
 }
 
-function countOwned(table: typeof matchParticipants) {
-  return db.select({ total: count() }).from(table).where(
-    eq(matchParticipants.riotAccountId, ""),
-  );
-}
 
 function withHistoryDependencies(input: {
   puuid: string;
@@ -282,7 +278,10 @@ function makeReplayDependencies(input: {
       return detail;
     },
     now: () => new Date("2026-12-13T12:00:00.000Z"),
-    exportReplay: async (value) => input.exports.push(value),
+    exportReplay: (value) => {
+      input.exports.push(value);
+      return Promise.resolve();
+    },
   };
 }
 
@@ -389,11 +388,13 @@ Deno.test("history load-more imports older mixed queues with a persisted gap-saf
     inArray(matchMetrics.matchParticipantId, participants.map((item) => item.id)),
   );
   assertEquals(metricRows.length, 56);
-  assertEquals(metricRows.filter((item) => item.deathsBefore10 === null).length, 46);
+  // Imported history skips timelines, and the seeded rows have none either.
+  assertEquals(metricRows.filter((item) => item.deathsBefore10 === null).length, 56);
   const teammateRows = await db.select().from(matchTeammates).where(
     inArray(matchTeammates.matchParticipantId, participants.map((item) => item.id)),
   );
-  assertEquals(teammateRows.length, 55 * 4);
+  // Only the 45 imported matches store teammates; seeded rows have none.
+  assertEquals(teammateRows.length, 45 * 4);
   const rawRows = await db.select({ queueId: matches.queueId, rawTimeline: matches.rawTimeline })
     .from(matches).innerJoin(
       matchParticipants,
@@ -401,7 +402,7 @@ Deno.test("history load-more imports older mixed queues with a persisted gap-saf
     ).where(eq(matchParticipants.riotAccountId, owner.accountId));
   assert(rawRows.some((row) => row.queueId === 440));
   assert(rawRows.some((row) => row.queueId === 450));
-  assertEquals(rawRows.filter((row) => row.rawTimeline === null).length, 46);
+  assertEquals(rawRows.filter((row) => row.rawTimeline === null).length, 56);
 });
 
 Deno.test("history load-more preserves partial progress and concurrent retries do not double insert", async () => {
@@ -486,9 +487,9 @@ Deno.test("historical replay keeps the external Flex queue and rank snapshots is
       const rejected = index >= 35
         ? { queueId: 420 }
         : index >= 33
-        ? { duration: 800 }
+        ? { queueId: 440, duration: 800 }
         : index >= 31
-        ? { role: "JUNGLE" }
+        ? { queueId: 440, role: "JUNGLE" }
         : { queueId: 440 };
       details.set(id, makeDetail(sourcePuuid, id, { index, ...rejected }));
     });
@@ -600,7 +601,10 @@ Deno.test("historical replay keeps the external Flex queue and rank snapshots is
         replay.id,
         2,
         new Date("2026-12-13T12:00:00.000Z"),
-        async (value) => exports.push(value),
+        (value) => {
+          exports.push(value);
+          return Promise.resolve();
+        },
       );
     } catch (error) {
       outOfOrder = error;
@@ -613,7 +617,10 @@ Deno.test("historical replay keeps the external Flex queue and rank snapshots is
       replay.id,
       1,
       new Date("2026-12-13T12:00:00.000Z"),
-      async (value) => exports.push(value),
+      (value) => {
+          exports.push(value);
+          return Promise.resolve();
+        },
     );
     assertEquals(blockOne.replay?.evaluatedBlocks, 1);
     assertEquals(blockOne.replay?.current?.matches[0].riotMatchId, replay.blocks[0].count === 10
@@ -624,7 +631,10 @@ Deno.test("historical replay keeps the external Flex queue and rank snapshots is
       replay.id,
       1,
       new Date("2026-12-13T12:00:00.000Z"),
-      async (value) => exports.push(value),
+      (value) => {
+          exports.push(value);
+          return Promise.resolve();
+        },
     );
     assertEquals(duplicateBlockOne.replay?.evaluatedBlocks, 1);
     const [afterBlockOne] = await db.select({ total: count() }).from(
@@ -637,7 +647,10 @@ Deno.test("historical replay keeps the external Flex queue and rank snapshots is
       replay.id,
       2,
       new Date("2026-12-13T12:00:00.000Z"),
-      async (value) => exports.push(value),
+      (value) => {
+          exports.push(value);
+          return Promise.resolve();
+        },
     );
     const [blockTwoA, blockTwoB] = await Promise.all([advanceTwo(), advanceTwo()]);
     assertEquals(blockTwoA.replay?.evaluatedBlocks, 2);
@@ -647,7 +660,10 @@ Deno.test("historical replay keeps the external Flex queue and rank snapshots is
       replay.id,
       3,
       new Date("2026-12-13T12:00:00.000Z"),
-      async (value) => exports.push(value),
+      (value) => {
+          exports.push(value);
+          return Promise.resolve();
+        },
     );
     assertEquals(blockThree.replay?.status, "complete");
     assertEquals(blockThree.replay?.evaluatedBlocks, 3);

@@ -292,7 +292,7 @@ async function ingestMatchesLocked(riotAccountId: string, puuid: string) {
     const matchIds = await getMatchIdsByPuuid(puuid, MATCHES_TO_FETCH);
 
     for (const riotMatchId of matchIds) {
-      let [matchRow] = await db
+      const [matchRow] = await db
         .select()
         .from(matches)
         .where(eq(matches.riotMatchId, riotMatchId))
@@ -588,6 +588,10 @@ async function importHistoryLocked(
           start = offset + 1;
           continue;
         }
+        // The cursor stays on this match so a retry fetches it again; it was
+        // not scanned yet.
+        scanned--;
+        processedPageIds--;
         throw new HistoryImportUpstreamError(
           error instanceof RiotRateLimitError ? error.retryAfterSeconds : null,
         );
