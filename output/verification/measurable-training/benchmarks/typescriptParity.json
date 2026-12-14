@@ -1,0 +1,43 @@
+{
+  "version": "1.0.0",
+  "artifact": {
+    "benchmarkVersion": "1.0.0",
+    "catalogVersion": "1.0.0",
+    "contentSha256": "71de55a3f444d454fc33b5d43a068e73929286e81adea7ffb823a933603dcd7e",
+    "recordSetSha256": "6deb98c8a8b66359f5e2b0a015b9e64fd6fb12892c2ece079ab87d8ad254db77",
+    "rawMatchCacheSetSha256": "807102efd73d9ed360ec7c5a773cb6cc97d9cc76d5164a053c5664775e2b2c76"
+  },
+  "aggregator": {
+    "path": "backend/src/analysis/trainingMetricValues.ts",
+    "sha256": "5a7b43ed452df22a60be3da7ed9045cef17a6372d363820131de7d5b93ba4ae1"
+  },
+  "runtime": {
+    "name": "Node.js",
+    "version": "v26.13.0",
+    "typescriptStripTypes": true,
+    "denoAvailable": false
+  },
+  "fixture": {
+    "recordCount": 1500,
+    "uniqueMatchCount": 152,
+    "sha256": "36c181dce7be7a5580627ad44605fc90b5891d12aa7f524e72ebccb0162372a8",
+    "participantNamesAndIdentifiersExcluded": true,
+    "explicitTeamKillsAndTeamDamageProvided": true
+  },
+  "parity": {
+    "version": "1.0.0",
+    "fixture": {
+      "recordCount": 1500,
+      "uniqueMatchCount": 152,
+      "participantNamesAndIdentifiersExcluded": true
+    },
+    "comparedCells": 30,
+    "comparedMetrics": 720,
+    "mismatchCount": 0,
+    "maxAbsoluteValueError": 9.999999999177334e-07,
+    "tolerance": 1e-06,
+    "passed": true,
+    "mismatches": []
+  },
+  "passed": true
+}

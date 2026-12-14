@@ -2,8 +2,8 @@
 
 ## Goal and current position
 
-The public presentation kit, logo integration and Heavy deployment `diff-model-comparison-view-20261030` are complete. A public comparison page is running at `http://localhost:3000/comparacion-modelos`, visualizing four saved Ollama/Groq JSON/CSV runs with source inspection and arithmetic checks. Independent data and responsive browser verification passed; original experiment artifacts remain unchanged.
+Heavy deployment `history-training-replay-20261213` is expanding History beyond the ten imported matches and implementing a separately labeled historical Training replay. The user approved three chronological ten-match Top blocks from jeangelos#LAN's Flex games, released one evaluation at a time and compared with Solo/Duo references only in the demonstration. Preserve VenikH#TPLN's normal link, profile, rank, history and evaluations. Raw source queue 440 and original dates remain intact. The previous measurable-training deployment is complete.
 
 ## Next milestone
 
-Use the page for the current demonstration. Broader model conclusions require repeated measurements, controlled model loading and a wider evaluation set; no new model runs were requested. Continue UX/UI improvements in user-selected stages. Mobile coach placement, presentation metadata, role-isolated evaluations, simplified signup and Bedrock migration remain pending work or proposals.
+Finish authenticated History imports/pagination and development-only replay collection/advancement, verify them in disposable databases, then prepare the actual demonstration dataset at block zero for testing. The existing persistent PG16 database at `output/local-runtime/postgres` was safely recovered on port 5433; it contains VenikH#TPLN, cached Diamond rank, no saved primary role and ten stored matches. Riot resolved jeangelos#LAN and returned actual Flex tier Gold; the demonstration uses Gold metrics against Platinum Solo/Duo references without simulating rank. Restore app services at localhost:3000. Never test on the app database or unidentified port 5432.

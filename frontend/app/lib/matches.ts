@@ -49,6 +49,16 @@ export type HistoryResponse = {
   };
   pagination: { page: number; limit: number; total: number; pages: number };
 };
+export type MatchRole = "TOP" | "JUNGLE" | "MIDDLE" | "BOTTOM" | "UTILITY";
+export type LoadMoreMatchesResponse = {
+  loaded: number;
+  alreadyStored: number;
+  scanned: number;
+  hasMore: boolean;
+  storedTotal: number;
+  message?: string;
+  partial?: boolean;
+};
 export type MomentContext = {
   killer: string | null;
   victim: string | null;
@@ -132,6 +142,18 @@ export function matchDate(date: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function isLoadMoreMatchesResponse(
+  value: unknown,
+): value is LoadMoreMatchesResponse {
+  if (!value || typeof value !== "object") return false;
+  const result = value as Partial<LoadMoreMatchesResponse>;
+  return typeof result.loaded === "number" &&
+    typeof result.alreadyStored === "number" &&
+    typeof result.scanned === "number" &&
+    typeof result.hasMore === "boolean" &&
+    typeof result.storedTotal === "number";
 }
 
 export type MapSuggestion = {

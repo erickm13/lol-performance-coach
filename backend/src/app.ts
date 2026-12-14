@@ -7,6 +7,7 @@ import { riotRoutes } from "./routes/riot.ts";
 import { settingsRoutes } from "./routes/settings.ts";
 import { matchRoutes } from "./routes/matches.ts";
 import { trainingRoutes } from "./routes/training.ts";
+import { trainingReplayRoutes } from "./routes/trainingReplay.ts";
 import { preparationRoutes } from "./routes/preparation.ts";
 import { liveDraftRoutes } from "./routes/liveDraft.ts";
 import { playerRoutes } from "./routes/player.ts";
@@ -26,6 +27,7 @@ app.use(
 app.route("/auth", createAuthRoutes({ sendVerificationEmail, sendPasswordResetEmail }));
 app.route("/riot", riotRoutes);
 app.route("/riot", trainingRoutes);
+app.route("/riot", trainingReplayRoutes);
 app.route("/riot", matchRoutes);
 app.route("/settings", settingsRoutes);
 app.route("/ai", aiRoutes);

@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "contentSha256": "71de55a3f444d454fc33b5d43a068e73929286e81adea7ffb823a933603dcd7e",
+  "checks": {
+    "completeDatasetReopenedWithoutApiCalls": true,
+    "summarySchemaVersionRemained2AcrossResumeWrites": true,
+    "summaryContentHashMatchesBackendArtifact": true,
+    "recordAndCacheHashesMatchPublishedArtifact": true,
+    "sourceStateAndManifestUnchanged": true
+  },
+  "passed": true
+}

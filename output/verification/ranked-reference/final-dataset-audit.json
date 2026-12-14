@@ -1,0 +1,229 @@
+{
+  "acceptedMatchAssignments": 152,
+  "acceptedMatchesRepresentedByRecords": 152,
+  "allBucketRecordIdsMatch": true,
+  "allCsvBucketsHave50": true,
+  "allJsonBucketsHave50": true,
+  "auditedTierRoleCounts": {
+    "BRONZE": {
+      "BOTTOM": 50,
+      "JUNGLE": 50,
+      "MIDDLE": 50,
+      "TOP": 50,
+      "UTILITY": 50
+    },
+    "DIAMOND": {
+      "BOTTOM": 50,
+      "JUNGLE": 50,
+      "MIDDLE": 50,
+      "TOP": 50,
+      "UTILITY": 50
+    },
+    "EMERALD": {
+      "BOTTOM": 50,
+      "JUNGLE": 50,
+      "MIDDLE": 50,
+      "TOP": 50,
+      "UTILITY": 50
+    },
+    "GOLD": {
+      "BOTTOM": 50,
+      "JUNGLE": 50,
+      "MIDDLE": 50,
+      "TOP": 50,
+      "UTILITY": 50
+    },
+    "PLATINUM": {
+      "BOTTOM": 50,
+      "JUNGLE": 50,
+      "MIDDLE": 50,
+      "TOP": 50,
+      "UTILITY": 50
+    },
+    "SILVER": {
+      "BOTTOM": 50,
+      "JUNGLE": 50,
+      "MIDDLE": 50,
+      "TOP": 50,
+      "UTILITY": 50
+    }
+  },
+  "auditedTierTotals": {
+    "BRONZE": 250,
+    "DIAMOND": 250,
+    "EMERALD": 250,
+    "GOLD": 250,
+    "PLATINUM": 250,
+    "SILVER": 250
+  },
+  "bucketCsvCounts": {
+    "BRONZE/BOTTOM": 50,
+    "BRONZE/JUNGLE": 50,
+    "BRONZE/MIDDLE": 50,
+    "BRONZE/TOP": 50,
+    "BRONZE/UTILITY": 50,
+    "DIAMOND/BOTTOM": 50,
+    "DIAMOND/JUNGLE": 50,
+    "DIAMOND/MIDDLE": 50,
+    "DIAMOND/TOP": 50,
+    "DIAMOND/UTILITY": 50,
+    "EMERALD/BOTTOM": 50,
+    "EMERALD/JUNGLE": 50,
+    "EMERALD/MIDDLE": 50,
+    "EMERALD/TOP": 50,
+    "EMERALD/UTILITY": 50,
+    "GOLD/BOTTOM": 50,
+    "GOLD/JUNGLE": 50,
+    "GOLD/MIDDLE": 50,
+    "GOLD/TOP": 50,
+    "GOLD/UTILITY": 50,
+    "PLATINUM/BOTTOM": 50,
+    "PLATINUM/JUNGLE": 50,
+    "PLATINUM/MIDDLE": 50,
+    "PLATINUM/TOP": 50,
+    "PLATINUM/UTILITY": 50,
+    "SILVER/BOTTOM": 50,
+    "SILVER/JUNGLE": 50,
+    "SILVER/MIDDLE": 50,
+    "SILVER/TOP": 50,
+    "SILVER/UTILITY": 50
+  },
+  "bucketIdsMatch": {
+    "BRONZE/BOTTOM": true,
+    "BRONZE/JUNGLE": true,
+    "BRONZE/MIDDLE": true,
+    "BRONZE/TOP": true,
+    "BRONZE/UTILITY": true,
+    "DIAMOND/BOTTOM": true,
+    "DIAMOND/JUNGLE": true,
+    "DIAMOND/MIDDLE": true,
+    "DIAMOND/TOP": true,
+    "DIAMOND/UTILITY": true,
+    "EMERALD/BOTTOM": true,
+    "EMERALD/JUNGLE": true,
+    "EMERALD/MIDDLE": true,
+    "EMERALD/TOP": true,
+    "EMERALD/UTILITY": true,
+    "GOLD/BOTTOM": true,
+    "GOLD/JUNGLE": true,
+    "GOLD/MIDDLE": true,
+    "GOLD/TOP": true,
+    "GOLD/UTILITY": true,
+    "PLATINUM/BOTTOM": true,
+    "PLATINUM/JUNGLE": true,
+    "PLATINUM/MIDDLE": true,
+    "PLATINUM/TOP": true,
+    "PLATINUM/UTILITY": true,
+    "SILVER/BOTTOM": true,
+    "SILVER/JUNGLE": true,
+    "SILVER/MIDDLE": true,
+    "SILVER/TOP": true,
+    "SILVER/UTILITY": true
+  },
+  "bucketJsonCounts": {
+    "BRONZE/BOTTOM": 50,
+    "BRONZE/JUNGLE": 50,
+    "BRONZE/MIDDLE": 50,
+    "BRONZE/TOP": 50,
+    "BRONZE/UTILITY": 50,
+    "DIAMOND/BOTTOM": 50,
+    "DIAMOND/JUNGLE": 50,
+    "DIAMOND/MIDDLE": 50,
+    "DIAMOND/TOP": 50,
+    "DIAMOND/UTILITY": 50,
+    "EMERALD/BOTTOM": 50,
+    "EMERALD/JUNGLE": 50,
+    "EMERALD/MIDDLE": 50,
+    "EMERALD/TOP": 50,
+    "EMERALD/UTILITY": 50,
+    "GOLD/BOTTOM": 50,
+    "GOLD/JUNGLE": 50,
+    "GOLD/MIDDLE": 50,
+    "GOLD/TOP": 50,
+    "GOLD/UTILITY": 50,
+    "PLATINUM/BOTTOM": 50,
+    "PLATINUM/JUNGLE": 50,
+    "PLATINUM/MIDDLE": 50,
+    "PLATINUM/TOP": 50,
+    "PLATINUM/UTILITY": 50,
+    "SILVER/BOTTOM": 50,
+    "SILVER/JUNGLE": 50,
+    "SILVER/MIDDLE": 50,
+    "SILVER/TOP": 50,
+    "SILVER/UTILITY": 50
+  },
+  "credentialPatternHits": 0,
+  "credentialScanPass": true,
+  "dataset": "/home/joserivera/lol-performance-coach/output/ranked-reference",
+  "decision": "PASS",
+  "issues": [],
+  "lastRunElapsedSeconds": 390.668,
+  "lastRunFinishedAt": "2026-12-13T23:27:09Z",
+  "lastRunStartedAt": "2026-12-13T23:20:40Z",
+  "manifestStatus": "complete",
+  "maxAppearanceInAnyTier": 3,
+  "processedMatchAssignments": 165,
+  "processedMatchStatusCounts": {
+    "accepted": 152,
+    "rejected": 13
+  },
+  "rawDetailCacheCount": 165,
+  "rawDetailsReferenced": 152,
+  "rawParticipantTraceabilityPass": true,
+  "recordCount": 1500,
+  "rejectedMatchReasonCounts": {
+    "duration-under-900-seconds": 13
+  },
+  "requestStats": {
+    "byEndpoint": {
+      "league_entries": {
+        "attempts": 14,
+        "successes": 12
+      },
+      "match_details": {
+        "attempts": 165,
+        "successes": 165
+      },
+      "match_ids": {
+        "attempts": 57,
+        "successes": 57
+      }
+    },
+    "byStatus": {
+      "200": 234,
+      "403": 2
+    },
+    "httpAttempts": 236,
+    "lastRequestAt": "2026-12-13T23:27:03Z",
+    "retries": 0,
+    "successfulResponses": 234,
+    "throttleSleepSeconds": 33.284
+  },
+  "requestStatsCumulativeAcrossResumes": true,
+  "scannedArtifactFileCount": 297,
+  "seedProvenancePass": true,
+  "stateRecordCount": 1500,
+  "stateStatus": "complete",
+  "summaryComplete": true,
+  "summaryRecalculationPass": true,
+  "uniqueMatchParticipants": 1500,
+  "uniqueMatchesInRecords": 152,
+  "uniqueParticipants": 1375,
+  "uniqueRecordIds": 1500,
+  "verificationFreshness": {
+    "bridgeSourceMtimeBeforeTestLog": true,
+    "collectorSourceMtimeBeforeTestLog": true,
+    "sha256": {
+      "auditRunner": "1465963902959a4e6f28736ddbf838449f7f2574d13d3b5cabc1e369d2b00e6c",
+      "bridgeSource": "60fa20d773c8c0e7f44d8432742f66736633593ed0c5108a384df40c479d2537",
+      "collectorSource": "12b08845b21ddf3cda9a71a9c51082f0f48d9d053e648d5c004e0115ade17971",
+      "testLog": "2c3eb5b179a4854caf9b82944ab71037c81adf7da234fc227e30342ba4b3d9a2",
+      "testSource": "dac74d00f5ac0fd9c0dc44878376fe7553586b2cafe7f56861c25b6d276a1a4d"
+    },
+    "testCommand": "python3 -B -m unittest discover -s tests -p 'test_collect_ranked_reference.py' -v",
+    "testCount": 12,
+    "testLogHasOkMarker": true,
+    "testLogMtimeUtc": "2026-12-13T23:22:18.329027+00:00",
+    "testSourceMtimeBeforeTestLog": true
+  }
+}
