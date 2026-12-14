@@ -11,6 +11,7 @@ import { preparationRoutes } from "./routes/preparation.ts";
 import { liveDraftRoutes } from "./routes/liveDraft.ts";
 import { playerRoutes } from "./routes/player.ts";
 import { aiRoutes } from "./routes/ai.ts";
+import { adminRoutes } from "./routes/admin.ts";
 import { sendVerificationEmail, sendPasswordResetEmail } from "./email/mailer.ts";
 
 export const app = new Hono();
@@ -29,6 +30,7 @@ app.route("/riot", trainingRoutes);
 app.route("/riot", matchRoutes);
 app.route("/settings", settingsRoutes);
 app.route("/ai", aiRoutes);
+app.route("/admin", adminRoutes);
 app.route("/player", playerRoutes);
 app.route("/preparation/live", liveDraftRoutes);
 app.route("/preparation", preparationRoutes);

@@ -7,7 +7,9 @@ import { BrandLogo } from "./BrandLogo";
 
 import { navActive, PRODUCT_LINKS } from "../lib/navigation";
 
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function Sidebar(
+  { onNavigate, isAdmin = false }: { onNavigate?: () => void; isAdmin?: boolean },
+) {
   const pathname = usePathname();
 
   return (
@@ -34,6 +36,21 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           );
         })}
       </nav>
+
+      {isAdmin && (
+        <nav className="nav-group" aria-label="Administración">
+          <span className="nav-group-label">Equipo</span>
+          <Link
+            href="/dashboard/admin"
+            onClick={onNavigate}
+            aria-current={pathname === "/dashboard/admin" ? "page" : undefined}
+            className={`nav-item${pathname === "/dashboard/admin" ? " active" : ""}`}
+          >
+            <span className="nav-dot" />
+            Panel de administración
+          </Link>
+        </nav>
+      )}
 
       <div className="sidebar-foot"><Link href="/dashboard/perfil" className="nav-item" onClick={onNavigate} aria-current={pathname === "/dashboard/perfil" ? "page" : undefined}>Mi perfil de jugador</Link>
         <Link

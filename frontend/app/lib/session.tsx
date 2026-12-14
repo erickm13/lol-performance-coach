@@ -6,6 +6,7 @@ export type SessionUser = {
   email: string;
   emailVerified: boolean;
   legalNoticeAcceptedAt?: string | null;
+  isAdmin?: boolean;
 };
 
 // AppShell already loads /auth/me; pages inside it read that result instead of

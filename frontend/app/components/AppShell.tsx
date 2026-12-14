@@ -15,7 +15,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const session = useResource<SessionUser>("/auth/me");
   return (
     <div className="shell">
-      {open && <Sidebar onNavigate={() => setOpen(false)} />}
+      {open && (
+        <Sidebar
+          onNavigate={() => setOpen(false)}
+          isAdmin={session.data?.isAdmin ?? false}
+        />
+      )}
       <main className="stage">
         <div className="stage-inner">
           <TopBar onToggleMenu={() => setOpen((o) => !o)} menuOpen={open} />
