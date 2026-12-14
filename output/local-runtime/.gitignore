@@ -1,7 +1,0 @@
-postgres/
-logs/
-*.log
-.env*
-.pgpass*
-.runtime-secret-*
-*.credentials

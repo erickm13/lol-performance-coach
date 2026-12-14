@@ -9,7 +9,7 @@ Source navigation verified for the [onboarding snapshot](latest_session_work.md#
 | [src/main.ts](../backend/src/main.ts), [src/app.ts](../backend/src/app.ts) | Migration/startup entry and Hono composition, CORS, errors, `/health`. |
 | [src/routes/auth.ts](../backend/src/routes/auth.ts), [src/auth/](../backend/src/auth) | `createAuthRoutes`; registration/login/logout/me, verification/reset; password hashes, JWTs, one-use tokens. |
 | [src/routes/riot.ts](../backend/src/routes/riot.ts), [src/riot/](../backend/src/riot) | Link/sync/account endpoints; `linkRiotAccount`, `syncRiotAccount`, ingestion, Riot transport and stored stats. |
-| [src/routes/training.ts](../backend/src/routes/training.ts), [src/analysis/](../backend/src/analysis) | Weaknesses and legacy weekly-plan endpoints plus ranked evaluation; metric catalog, benchmark aggregation, goal/review rules, plan assembly, provider routing, and match-map analysis/context. |
+| [src/routes/training.ts](../backend/src/routes/training.ts), [src/analysis/](../backend/src/analysis) | Weakness/plan/progress endpoints; rules, plan assembly, provider routing, match-map analysis/context. |
 | [src/routes/matches.ts](../backend/src/routes/matches.ts) | `/riot/matches`, `/:id`, `/:id/insights`; owned history/detail, legacy data enrichment and persisted map insights. |
 | [src/routes/ai.ts](../backend/src/routes/ai.ts), [src/coaching/](../backend/src/coaching) | `/ai/chat`; server-derived player/match context via `playerCoachingContext`, `compactCoachContext`. |
 | [src/routes/player.ts](../backend/src/routes/player.ts), [src/player/profile.ts](../backend/src/player/profile.ts) | Profile GET/PUT and opt-in ranking; preference validation and persistence. |
@@ -36,10 +36,6 @@ Route prefixes are authoritative in [app.ts:26](../backend/src/app.ts#L26). Rout
 ## Public presentation kit
 
 `[output/public-kit/](../output/public-kit/)` contains the report and presentation deliverables. `[document/](../output/public-kit/document/)` holds the editable `Diff_informe_academico.docx`, its independently laid-out PDF preview, and `generate_document.py` / `render_previews.py`; its [README](../output/public-kit/document/README.md) records the Word pagination limitation. `[presentation/](../output/public-kit/presentation/)` holds the 13-slide PDF and `build_presentation.py`. `[research/](../output/public-kit/research/)` contains the factpack and comparison data; `[verification/](../output/public-kit/verification/)` contains review renders. `[output/branding/diff/](../output/branding/diff/)` contains the selected logo option 04, [04-wordmark-dark-background.png](../output/branding/diff/v1/04-wordmark-dark-background.png).
-
-## Ranked reference dataset
-
-`[output/ranked-reference/](../output/ranked-reference/)` holds the resumable Riot ranked participant dataset, collected by Python through a Node global-fetch bridge; its [README](../output/ranked-reference/README.md) documents runtime requirements, tier/role files, metric benchmark generation, selection rules, provenance, and resume commands. Check `summary.json` and `manifest.json` there for current counts and collection status. The user-facing formula contract is [metricas-entrenamiento.md](../docs/metricas-entrenamiento.md).
 
 ## Tests and reference material
 

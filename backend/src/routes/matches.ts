@@ -12,11 +12,6 @@ import {
   riotAccounts,
 } from "../db/schema.ts";
 import {
-  HistoryImportUpstreamError,
-  loadMoreRiotHistory,
-  NotLinkedError,
-} from "../riot/ingest.ts";
-import {
   getMatchById,
   getMatchTimeline,
   type RiotMatch,
@@ -31,7 +26,6 @@ import {
   playerMapEvents,
   reviewedEventIndexes,
 } from "../analysis/matchMap.ts";
-import { ROLES } from "../player/profile.ts";
 
 export const matchRoutes = new Hono<{ Variables: { userId: string } }>();
 matchRoutes.use("*", async (c, next) => {
@@ -47,13 +41,11 @@ matchRoutes.get("/matches", async (c) => {
   const limit = Number(c.req.query("limit") ?? 10);
   const result = c.req.query("result") ?? "all";
   const queue = c.req.query("queue") ?? "all";
-  const role = c.req.query("role") ?? "all";
   if (
     !Number.isInteger(page) || page < 1 || page > 100000 ||
     !Number.isInteger(limit) || limit < 1 || limit > 50 ||
     !["all", "win", "loss"].includes(result) ||
-    !["all", "solo", "flex", "normal", "aram"].includes(queue) ||
-    (role !== "all" && !(ROLES as readonly string[]).includes(role))
+    !["all", "solo", "flex", "normal", "aram"].includes(queue)
   ) {
     return c.json({ error: "Filtros o paginación inválidos" }, 400);
   }
@@ -78,9 +70,6 @@ matchRoutes.get("/matches", async (c) => {
   const conditions = [eq(matchParticipants.riotAccountId, account.id)];
   if (result !== "all") {
     conditions.push(eq(matchParticipants.win, result === "win"));
-  }
-  if (role !== "all") {
-    conditions.push(eq(matchParticipants.role, role));
   }
   const queueIds: Record<string, number[]> = {
     solo: [420],
@@ -150,52 +139,6 @@ matchRoutes.get("/matches", async (c) => {
       metricsCount: totals.metricsCount,
     },
   });
-});
-
-matchRoutes.post("/matches/load-more", async (c) => {
-  const rawBody = await c.req.text();
-  let requestedCount = 20;
-  if (rawBody.trim()) {
-    let body: unknown;
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      return c.json({ error: "El cuerpo de la solicitud no es válido" }, 400);
-    }
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-      return c.json({ error: "El cuerpo de la solicitud no es válido" }, 400);
-    }
-    const count = (body as Record<string, unknown>).count;
-    if (count !== undefined) {
-      if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > 20) {
-        return c.json({ error: "count debe ser un entero entre 1 y 20" }, 400);
-      }
-      requestedCount = count;
-    }
-  }
-
-  try {
-    return c.json(await loadMoreRiotHistory(c.get("userId"), requestedCount));
-  } catch (error) {
-    if (error instanceof NotLinkedError) {
-      return c.json({ error: "No tenés una cuenta de Riot vinculada" }, 404);
-    }
-    if (error instanceof HistoryImportUpstreamError) {
-      if (error.retryAfterSeconds !== null && error.retryAfterSeconds > 0) {
-        c.header("Retry-After", String(Math.ceil(error.retryAfterSeconds)));
-      }
-      return c.json({
-        error: error.retryAfterSeconds !== null
-          ? "Riot limitó temporalmente la carga del historial. Vuelve a intentarlo más tarde."
-          : "No pudimos ampliar el historial con Riot. Vuelve a intentarlo más tarde.",
-        code: error.retryAfterSeconds !== null
-          ? "riot_rate_limited"
-          : "riot_unavailable",
-        ...(error.progress ?? {}),
-      }, error.retryAfterSeconds !== null ? 503 : 502);
-    }
-    throw error;
-  }
 });
 
 // Serialize legacy cache enrichment so simultaneous visits do not multiply Riot calls.

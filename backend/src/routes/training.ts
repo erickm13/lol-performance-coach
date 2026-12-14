@@ -7,7 +7,6 @@ import {
   matches,
   matchMetrics,
   matchParticipants,
-  playerProfiles,
   riotAccounts,
   trainingPlanItems,
   trainingPlans,
@@ -20,17 +19,6 @@ import {
 } from "../analysis/trainingPlan.ts";
 
 import { ROLE_REFERENCES, RULES_VERSION, saveWeaknesses } from "../analysis/weaknesses.ts";
-import {
-  createTrainingEvaluation,
-  loadTrainingEvaluation,
-  unlinkedTrainingEvaluation,
-} from "../analysis/trainingEvaluation.ts";
-import {
-  isTrainingRole,
-  normalizePreferredRole,
-  type TrainingRole,
-} from "../analysis/trainingEvaluationCore.ts";
-import { RiotRateLimitError } from "../riot/client.ts";
 
 const SESSION_COOKIE = "session";
 
@@ -46,20 +34,6 @@ async function getRiotAccountId(userId: string): Promise<string | null> {
     .where(eq(riotAccounts.userId, userId))
     .limit(1);
   return account?.id ?? null;
-}
-
-async function getTrainingAccount(userId: string): Promise<{
-  id: string;
-  preferredRole: string | null;
-} | null> {
-  const [account] = await db.select({
-    id: riotAccounts.id,
-    preferredRole: playerProfiles.primaryRole,
-  }).from(riotAccounts).leftJoin(
-    playerProfiles,
-    eq(playerProfiles.userId, riotAccounts.userId),
-  ).where(eq(riotAccounts.userId, userId)).limit(1);
-  return account ?? null;
 }
 
 const UUID_RE =
@@ -92,59 +66,6 @@ async function verifyItemOwnership(
 }
 
 export const trainingRoutes = new Hono();
-
-trainingRoutes.get("/training-evaluation", async (c) => {
-  const userId = await requireUserId(c);
-  if (!userId) return c.json({ error: "No autenticado" }, 401);
-
-  const requestedRole = c.req.query("role");
-  if (requestedRole !== undefined && !isTrainingRole(requestedRole)) {
-    return c.json({ error: "El rol no es válido" }, 400);
-  }
-  const account = await getTrainingAccount(userId);
-  const preferredRole = normalizePreferredRole(account?.preferredRole);
-  const role = requestedRole === undefined
-    ? preferredRole
-    : requestedRole as TrainingRole;
-  if (!account) return c.json(unlinkedTrainingEvaluation(role, preferredRole));
-
-  return c.json(
-    await loadTrainingEvaluation(account.id, role, preferredRole),
-  );
-});
-
-trainingRoutes.post("/training-evaluation", async (c) => {
-  const userId = await requireUserId(c);
-  if (!userId) return c.json({ error: "No autenticado" }, 401);
-
-  const body = await c.req.json().catch(() => null);
-  if (!body || typeof body !== "object" || !isTrainingRole(body.role)) {
-    return c.json({ error: "El rol es requerido y debe ser válido" }, 400);
-  }
-  const role = body.role;
-  const account = await getTrainingAccount(userId);
-  const preferredRole = normalizePreferredRole(account?.preferredRole);
-  if (!account) return c.json(unlinkedTrainingEvaluation(role, preferredRole));
-
-  try {
-    return c.json(
-      await createTrainingEvaluation(account.id, role, preferredRole),
-    );
-  } catch (error) {
-    console.error("Error al evaluar el entrenamiento clasificatorio:", error);
-    const retryAfter = error instanceof RiotRateLimitError
-      ? error.retryAfterSeconds
-      : null;
-    if (retryAfter !== null && retryAfter > 0) {
-      c.header("Retry-After", String(Math.ceil(retryAfter)));
-    }
-    return c.json({
-      error: error instanceof RiotRateLimitError
-        ? "Riot limitó las solicitudes. Inténtalo de nuevo cuando pase la espera indicada."
-        : "No pudimos consultar Riot para evaluar tus partidas. Inténtalo de nuevo más tarde.",
-    }, 503);
-  }
-});
 
 trainingRoutes.get("/weaknesses", async (c) => {
   const userId = await requireUserId(c);

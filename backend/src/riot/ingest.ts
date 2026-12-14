@@ -1,10 +1,9 @@
-import { and, desc, eq, isNotNull, sql } from "npm:drizzle-orm@^0.36.0";
+import { and, desc, eq, isNotNull } from "npm:drizzle-orm@^0.36.0";
 import { db } from "../db/client.ts";
 import {
   ingestionJobs,
   matchMetrics,
   matchParticipants,
-  matchHistoryCursors,
   matchTeammates,
   matches,
   riotAccounts,
@@ -18,8 +17,6 @@ import {
   getMatchTimeline,
   getSummonerByPuuid,
   RiotRateLimitError,
-  type RiotMatch,
-  type RiotMatchTimeline,
 } from "./client.ts";
 import { saveWeaknesses } from "../analysis/weaknesses.ts";
 
@@ -105,175 +102,7 @@ export class AlreadyLinkedError extends Error {}
 export class PuuidTakenError extends Error {}
 export class NotLinkedError extends Error {}
 
-const accountHistoryTails = new Map<string, Promise<void>>();
-
-async function withAccountHistoryLock<T>(
-  riotAccountId: string,
-  task: () => Promise<T>,
-): Promise<T> {
-  const previous = accountHistoryTails.get(riotAccountId) ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolve) => release = resolve);
-  const tail = previous.then(() => current);
-  accountHistoryTails.set(riotAccountId, tail);
-  await previous;
-  try {
-    return await task();
-  } finally {
-    release();
-    if (accountHistoryTails.get(riotAccountId) === tail) {
-      accountHistoryTails.delete(riotAccountId);
-    }
-  }
-}
-
-export class InvalidRiotHistoryMatchError extends Error {}
-
-function isOwnedRiotDetail(
-  detail: RiotMatch | null,
-  riotMatchId: string,
-  puuid: string,
-): detail is RiotMatch {
-  return Boolean(
-    detail && detail.metadata?.matchId === riotMatchId &&
-      Array.isArray(detail.info?.participants) &&
-      detail.info.participants.some((participant) => participant.puuid === puuid),
-  );
-}
-
-/**
- * Persist one verified Riot detail atomically. The advisory lock also protects
- * the legacy participant table, which intentionally has no account/match unique
- * constraint and may already contain duplicate historical rows.
- */
-async function persistOwnedMatch(
-  riotAccountId: string,
-  puuid: string,
-  riotMatchId: string,
-  detail: RiotMatch,
-  timeline: RiotMatchTimeline | null = null,
-): Promise<boolean> {
-  if (!isOwnedRiotDetail(detail, riotMatchId, puuid)) {
-    throw new InvalidRiotHistoryMatchError(
-      "Riot match identity did not match the requested account",
-    );
-  }
-  const participant = detail.info.participants.find((item) =>
-    item.puuid === puuid
-  )!;
-  if (!Number.isFinite(detail.info.gameCreation) ||
-    !Number.isFinite(detail.info.gameDuration) || detail.info.gameDuration <= 0) {
-    throw new InvalidRiotHistoryMatchError("Riot match metadata is invalid");
-  }
-
-  return await db.transaction(async (tx) => {
-    await tx.execute(sql`
-      select pg_advisory_xact_lock(
-        hashtext(${riotAccountId}),
-        hashtext(${riotMatchId})
-      )
-    `);
-    let [matchRow] = await tx.select().from(matches)
-      .where(eq(matches.riotMatchId, riotMatchId)).limit(1);
-    if (!matchRow) {
-      await tx.insert(matches).values({
-        riotMatchId,
-        rawDetail: detail,
-        ...(timeline ? { rawTimeline: timeline } : {}),
-        patchVersion: detail.info.gameVersion,
-        queueId: detail.info.queueId,
-        gameCreation: new Date(detail.info.gameCreation),
-        gameDurationSeconds: detail.info.gameDuration,
-      }).onConflictDoNothing({ target: matches.riotMatchId });
-      [matchRow] = await tx.select().from(matches)
-        .where(eq(matches.riotMatchId, riotMatchId)).limit(1);
-    }
-    if (!matchRow) throw new Error("Could not persist the Riot match row");
-
-    // A verified cache entry is shared by match ID. Fill only empty cache slots;
-    // never replace a payload another request already stored.
-    const cacheUpdate: Partial<typeof matches.$inferInsert> = {};
-    if (!isOwnedRiotDetail(
-      matchRow.rawDetail as RiotMatch | null,
-      riotMatchId,
-      puuid,
-    )) cacheUpdate.rawDetail = detail;
-    if (!matchRow.rawTimeline && timeline) cacheUpdate.rawTimeline = timeline;
-    if (Object.keys(cacheUpdate).length > 0) {
-      await tx.update(matches).set(cacheUpdate).where(eq(matches.id, matchRow.id));
-    }
-
-    const [existingParticipant] = await tx.select({
-      id: matchParticipants.id,
-    }).from(matchParticipants).where(and(
-      eq(matchParticipants.matchId, matchRow.id),
-      eq(matchParticipants.riotAccountId, riotAccountId),
-    )).limit(1);
-    if (existingParticipant) return false;
-
-    const csTotal = participant.totalMinionsKilled +
-      participant.neutralMinionsKilled;
-    const minutes = detail.info.gameDuration / 60;
-    const team = detail.info.participants.filter((item) =>
-      item.teamId === participant.teamId
-    );
-    const teamKills = team.reduce((sum, item) => sum + item.kills, 0);
-    const participantRows = await tx.insert(matchParticipants).values({
-      matchId: matchRow.id,
-      riotAccountId,
-      puuid,
-      champion: participant.championName,
-      role: participant.teamPosition || null,
-      teamId: participant.teamId,
-      win: participant.win,
-      kills: participant.kills,
-      deaths: participant.deaths,
-      assists: participant.assists,
-      csTotal,
-      visionScore: participant.visionScore,
-      goldTotal: participant.goldEarned,
-      damageTotal: participant.totalDamageDealtToChampions,
-      rawStats: participant,
-    }).returning({ id: matchParticipants.id });
-    const participantRow = participantRows[0];
-    if (!participantRow) throw new Error("Could not persist the Riot participant");
-
-    const deathsBefore10 = timeline
-      ? countDeathsBefore10(timeline, participant.participantId)
-      : null;
-    await tx.insert(matchMetrics).values({
-      matchParticipantId: participantRow.id,
-      csPerMin: csTotal / minutes,
-      kda: (participant.kills + participant.assists) /
-        Math.max(participant.deaths, 1),
-      visionScorePerMin: participant.visionScore / minutes,
-      deathsBefore10,
-      goldPerMin: participant.goldEarned / minutes,
-      damagePerMin: participant.totalDamageDealtToChampions / minutes,
-      killParticipation: teamKills > 0
-        ? (participant.kills + participant.assists) / teamKills
-        : 0,
-    });
-
-    const teammates = team.filter((item) => item.puuid !== puuid);
-    if (teammates.length > 0) {
-      await tx.insert(matchTeammates).values(teammates.map((item) => ({
-        matchParticipantId: participantRow.id,
-        puuid: item.puuid,
-        summonerName: item.riotIdGameName || "Invocador",
-        profileIconId: item.profileIcon ?? null,
-        win: item.win,
-      })));
-    }
-    return true;
-  });
-}
-
-const HISTORY_BACKFILL_LIMIT = 20;
-const HISTORY_PAGE_SIZE = 100;
-const HISTORY_SCAN_LIMIT = 500;
-
-async function ingestMatchesLocked(riotAccountId: string, puuid: string) {
+async function ingestMatches(riotAccountId: string, puuid: string) {
   const [job] = await db
     .insert(ingestionJobs)
     .values({
@@ -285,14 +114,13 @@ async function ingestMatchesLocked(riotAccountId: string, puuid: string) {
     .returning();
 
   let processed = 0;
-  let newlyStored = 0;
   let jobError: string | null = null;
 
   try {
     const matchIds = await getMatchIdsByPuuid(puuid, MATCHES_TO_FETCH);
 
     for (const riotMatchId of matchIds) {
-      const [matchRow] = await db
+      let [matchRow] = await db
         .select()
         .from(matches)
         .where(eq(matches.riotMatchId, riotMatchId))
@@ -324,14 +152,88 @@ async function ingestMatchesLocked(riotAccountId: string, puuid: string) {
         continue;
       }
 
-      let timeline: RiotMatchTimeline | null = null;
-      try {
-        timeline = await getMatchTimeline(riotMatchId);
-      } catch {
-        timeline = null;
+      if (!matchRow) {
+        [matchRow] = await db
+          .insert(matches)
+          .values({
+            riotMatchId,
+            rawDetail: detail,
+            patchVersion: detail.info.gameVersion,
+            queueId: detail.info.queueId,
+            gameCreation: new Date(detail.info.gameCreation),
+            gameDurationSeconds: detail.info.gameDuration,
+          })
+          .returning();
       }
-      if (await persistOwnedMatch(riotAccountId, puuid, riotMatchId, detail, timeline)) {
-        newlyStored++;
+
+      if (!matchRow.rawDetail) {
+        await db.update(matches).set({ rawDetail: detail }).where(eq(matches.id, matchRow.id));
+      }
+
+      const csTotal = participant.totalMinionsKilled +
+        participant.neutralMinionsKilled;
+      const minutes = detail.info.gameDuration / 60;
+      const teamKills = detail.info.participants
+        .filter((p) => p.teamId === participant.teamId)
+        .reduce((sum, p) => sum + p.kills, 0);
+
+      let deathsBefore10: number | null = null;
+      try {
+        const timeline = await getMatchTimeline(riotMatchId);
+        deathsBefore10 = countDeathsBefore10(timeline, participant.participantId);
+        await db.update(matches).set({ rawTimeline: timeline }).where(eq(matches.id, matchRow.id));
+      } catch {
+        deathsBefore10 = null;
+      }
+
+      const [participantRow] = await db
+        .insert(matchParticipants)
+        .values({
+          matchId: matchRow.id,
+          riotAccountId,
+          puuid,
+          champion: participant.championName,
+          role: participant.teamPosition || null,
+          teamId: participant.teamId,
+          win: participant.win,
+          kills: participant.kills,
+          deaths: participant.deaths,
+          assists: participant.assists,
+          csTotal,
+          visionScore: participant.visionScore,
+          goldTotal: participant.goldEarned,
+          damageTotal: participant.totalDamageDealtToChampions,
+          rawStats: participant,
+        })
+        .returning();
+
+      await db.insert(matchMetrics).values({
+        matchParticipantId: participantRow.id,
+        csPerMin: csTotal / minutes,
+        kda: (participant.kills + participant.assists) /
+          Math.max(participant.deaths, 1),
+        visionScorePerMin: participant.visionScore / minutes,
+        deathsBefore10,
+        goldPerMin: participant.goldEarned / minutes,
+        damagePerMin: participant.totalDamageDealtToChampions / minutes,
+        killParticipation: teamKills > 0
+          ? (participant.kills + participant.assists) / teamKills
+          : 0,
+      });
+
+      const teammates = detail.info.participants.filter(
+        (p) => p.teamId === participant.teamId && p.puuid !== puuid,
+      );
+      if (teammates.length > 0) {
+        await db.insert(matchTeammates).values(
+          teammates.map((t) => ({
+            matchParticipantId: participantRow.id,
+            puuid: t.puuid,
+            summonerName: t.riotIdGameName || "Invocador",
+            profileIconId: t.profileIcon ?? null,
+            win: t.win,
+          })),
+        );
       }
 
       processed++;
@@ -344,8 +246,6 @@ async function ingestMatchesLocked(riotAccountId: string, puuid: string) {
       : String(err);
   }
 
-  await shiftHistoryCursorForNewHeadMatches(riotAccountId, newlyStored);
-
   await db
     .update(ingestionJobs)
     .set({
@@ -357,346 +257,6 @@ async function ingestMatchesLocked(riotAccountId: string, puuid: string) {
     .where(eq(ingestionJobs.id, job.id));
 
   return { processed, partial: !!jobError, error: jobError };
-}
-
-async function ingestMatches(riotAccountId: string, puuid: string) {
-  return await withAccountHistoryLock(riotAccountId, () =>
-    ingestMatchesLocked(riotAccountId, puuid)
-  );
-}
-
-/** Keep the offset anchored after newly synced games at Riot's newest-first head. */
-export async function shiftHistoryCursorForNewHeadMatches(
-  riotAccountId: string,
-  newlyStored: number,
-): Promise<void> {
-  if (!Number.isInteger(newlyStored) || newlyStored <= 0) return;
-  await db.update(matchHistoryCursors).set({
-    nextStart: sql`${matchHistoryCursors.nextStart} + ${newlyStored}`,
-    exhausted: false,
-    updatedAt: new Date(),
-  }).where(eq(matchHistoryCursors.riotAccountId, riotAccountId));
-}
-
-export class HistoryImportUpstreamError extends Error {
-  retryAfterSeconds: number | null;
-  progress: HistoryImportResult | null;
-
-  constructor(
-    retryAfterSeconds: number | null = null,
-    progress: HistoryImportResult | null = null,
-  ) {
-    super("Riot history import failed");
-    this.retryAfterSeconds = retryAfterSeconds;
-    this.progress = progress;
-  }
-}
-
-export type HistoryImportDependencies = {
-  getMatchIds: (
-    puuid: string,
-    start: number,
-    count: number,
-  ) => Promise<string[]>;
-  getMatch: (riotMatchId: string) => Promise<RiotMatch>;
-};
-
-const fetchHistoryWithTimeout: typeof fetch = (input, init) =>
-  fetch(input, { ...init, signal: AbortSignal.timeout(10_000) });
-
-const DEFAULT_HISTORY_IMPORT_DEPENDENCIES: HistoryImportDependencies = {
-  getMatchIds: (puuid, start, count) =>
-    getMatchIdsByPuuid(puuid, count, fetchHistoryWithTimeout, {
-      start,
-      bulk: true,
-    }),
-  getMatch: (riotMatchId) =>
-    getMatchById(riotMatchId, fetchHistoryWithTimeout, { bulk: true }),
-};
-
-export type HistoryImportResult = {
-  loaded: number;
-  alreadyStored: number;
-  scanned: number;
-  hasMore: boolean;
-  storedTotal: number;
-  message?: string;
-  partial?: boolean;
-};
-
-const historyImports = new Map<string, Promise<HistoryImportResult>>();
-
-async function ensureHistoryCursor(riotAccountId: string) {
-  await db.insert(matchHistoryCursors).values({ riotAccountId })
-    .onConflictDoNothing({ target: matchHistoryCursors.riotAccountId });
-  const [cursor] = await db.select().from(matchHistoryCursors).where(
-    eq(matchHistoryCursors.riotAccountId, riotAccountId),
-  ).limit(1);
-  if (!cursor) throw new Error("History cursor could not be initialized");
-  return cursor;
-}
-
-async function countStoredHistory(riotAccountId: string): Promise<number> {
-  const rows = await db.select({ riotMatchId: matches.riotMatchId })
-    .from(matchParticipants).innerJoin(
-      matches,
-      eq(matches.id, matchParticipants.matchId),
-    ).where(eq(matchParticipants.riotAccountId, riotAccountId));
-  return new Set(rows.map((row) => row.riotMatchId)).size;
-}
-
-async function setHistoryCursor(input: {
-  riotAccountId: string;
-  expectedStart: number;
-  nextStart: number;
-  exhausted?: boolean;
-}): Promise<boolean> {
-  const updated = await db.update(matchHistoryCursors).set({
-    nextStart: input.nextStart,
-    ...(input.exhausted === undefined ? {} : { exhausted: input.exhausted }),
-    updatedAt: new Date(),
-  }).where(and(
-    eq(matchHistoryCursors.riotAccountId, input.riotAccountId),
-    eq(matchHistoryCursors.nextStart, input.expectedStart),
-  )).returning({ nextStart: matchHistoryCursors.nextStart });
-  return updated.length > 0;
-}
-
-async function storedMatchIds(riotAccountId: string): Promise<Set<string>> {
-  const rows = await db.select({ riotMatchId: matches.riotMatchId })
-    .from(matchParticipants).innerJoin(
-      matches,
-      eq(matches.id, matchParticipants.matchId),
-    ).where(eq(matchParticipants.riotAccountId, riotAccountId));
-  return new Set(rows.map((row) => row.riotMatchId));
-}
-
-async function getVerifiedHistoryDetail(
-  riotMatchId: string,
-  puuid: string,
-  dependencies: HistoryImportDependencies,
-): Promise<RiotMatch | null> {
-  const [cached] = await db.select({ rawDetail: matches.rawDetail }).from(
-    matches,
-  ).where(eq(matches.riotMatchId, riotMatchId)).limit(1);
-  const cachedDetail = cached?.rawDetail as RiotMatch | null | undefined;
-  if (isOwnedRiotDetail(cachedDetail ?? null, riotMatchId, puuid)) {
-    return cachedDetail ?? null;
-  }
-  const detail = await dependencies.getMatch(riotMatchId);
-  if (!detail || detail.metadata?.matchId !== riotMatchId) {
-    throw new InvalidRiotHistoryMatchError(
-      "Riot returned a different match identity",
-    );
-  }
-  if (!Array.isArray(detail.info?.participants)) {
-    throw new InvalidRiotHistoryMatchError("Riot match detail is invalid");
-  }
-  return detail.info.participants.some((participant) => participant.puuid === puuid)
-    ? detail
-    : null;
-}
-
-async function importHistoryLocked(
-  riotAccountId: string,
-  puuid: string,
-  requestedCount: number,
-  dependencies: HistoryImportDependencies,
-): Promise<HistoryImportResult> {
-  const cursor = await ensureHistoryCursor(riotAccountId);
-  let start = cursor.nextStart;
-  let exhausted = cursor.exhausted;
-  const knownIds = await storedMatchIds(riotAccountId);
-  let loaded = 0;
-  let alreadyStored = 0;
-  let scanned = 0;
-  let skippedIdentity = 0;
-  let message: string | undefined;
-
-  try {
-    while (!exhausted && loaded < requestedCount && scanned < HISTORY_SCAN_LIMIT) {
-    const pageSize = Math.min(HISTORY_PAGE_SIZE, HISTORY_SCAN_LIMIT - scanned);
-    const pageStart = start;
-    let ids: string[];
-    try {
-      ids = await dependencies.getMatchIds(puuid, start, pageSize);
-      if (!Array.isArray(ids)) throw new Error("Invalid Riot match ID list");
-    } catch (error) {
-      throw new HistoryImportUpstreamError(
-        error instanceof RiotRateLimitError ? error.retryAfterSeconds : null,
-      );
-    }
-
-    if (ids.length === 0) {
-      exhausted = true;
-      await setHistoryCursor({
-        riotAccountId,
-        expectedStart: start,
-        nextStart: start,
-        exhausted: true,
-      });
-      break;
-    }
-
-    let processedPageIds = 0;
-    for (const riotMatchId of ids) {
-      if (scanned >= HISTORY_SCAN_LIMIT || loaded >= requestedCount) break;
-      const offset = start;
-      scanned++;
-      processedPageIds++;
-
-      if (typeof riotMatchId !== "string" || riotMatchId.length === 0) {
-        skippedIdentity++;
-        await setHistoryCursor({
-          riotAccountId,
-          expectedStart: offset,
-          nextStart: offset + 1,
-          exhausted: false,
-        });
-        start = offset + 1;
-        continue;
-      }
-
-      if (knownIds.has(riotMatchId)) {
-        alreadyStored++;
-        await setHistoryCursor({
-          riotAccountId,
-          expectedStart: offset,
-          nextStart: offset + 1,
-          exhausted: false,
-        });
-        start = offset + 1;
-        continue;
-      }
-
-      let detail: RiotMatch | null;
-      try {
-        detail = await getVerifiedHistoryDetail(
-          riotMatchId,
-          puuid,
-          dependencies,
-        );
-      } catch (error) {
-        if (error instanceof InvalidRiotHistoryMatchError) {
-          skippedIdentity++;
-          await setHistoryCursor({
-            riotAccountId,
-            expectedStart: offset,
-            nextStart: offset + 1,
-            exhausted: false,
-          });
-          start = offset + 1;
-          continue;
-        }
-        // The cursor stays on this match so a retry fetches it again; it was
-        // not scanned yet.
-        scanned--;
-        processedPageIds--;
-        throw new HistoryImportUpstreamError(
-          error instanceof RiotRateLimitError ? error.retryAfterSeconds : null,
-        );
-      }
-
-      if (!detail) {
-        skippedIdentity++;
-        await setHistoryCursor({
-          riotAccountId,
-          expectedStart: offset,
-          nextStart: offset + 1,
-          exhausted: false,
-        });
-        start = offset + 1;
-        continue;
-      }
-
-      const inserted = await persistOwnedMatch(
-        riotAccountId,
-        puuid,
-        riotMatchId,
-        detail,
-      );
-      if (inserted) {
-        loaded++;
-        knownIds.add(riotMatchId);
-      } else {
-        alreadyStored++;
-        knownIds.add(riotMatchId);
-      }
-      await setHistoryCursor({
-        riotAccountId,
-        expectedStart: offset,
-        nextStart: offset + 1,
-        exhausted: false,
-      });
-      start = offset + 1;
-    }
-
-    if (
-      processedPageIds === ids.length && ids.length < pageSize &&
-      start === pageStart + processedPageIds
-    ) {
-      exhausted = true;
-      await setHistoryCursor({
-        riotAccountId,
-        expectedStart: start,
-        nextStart: start,
-        exhausted: true,
-      });
-    }
-    if (processedPageIds === 0) break;
-    }
-  } catch (error) {
-    if (!(error instanceof HistoryImportUpstreamError)) throw error;
-    const storedTotal = await countStoredHistory(riotAccountId);
-    throw new HistoryImportUpstreamError(error.retryAfterSeconds, {
-      loaded,
-      alreadyStored,
-      scanned,
-      hasMore: true,
-      storedTotal,
-      message: "Riot interrumpió la carga. Puedes volver a intentarlo.",
-      partial: true,
-    });
-  }
-
-  if (!exhausted && scanned >= HISTORY_SCAN_LIMIT) {
-    message = "Se revisaron 500 identificadores; vuelve a cargar para continuar.";
-  } else if (skippedIdentity > 0) {
-    message = "Riot devolvió algunas partidas que no se pudieron vincular a esta cuenta.";
-  }
-  const storedTotal = await countStoredHistory(riotAccountId);
-  return {
-    loaded,
-    alreadyStored,
-    scanned,
-    hasMore: !exhausted,
-    storedTotal,
-    ...(message ? { message } : {}),
-  };
-}
-
-/** Import a bounded page of older Riot matches for the user's linked account. */
-export async function loadMoreRiotHistory(
-  userId: string,
-  requestedCount = HISTORY_BACKFILL_LIMIT,
-  dependencies: HistoryImportDependencies = DEFAULT_HISTORY_IMPORT_DEPENDENCIES,
-): Promise<HistoryImportResult> {
-  if (!Number.isInteger(requestedCount) || requestedCount < 1 ||
-    requestedCount > HISTORY_BACKFILL_LIMIT) {
-    throw new RangeError("History import count must be between 1 and 20");
-  }
-  const [account] = await db.select({ id: riotAccounts.id, puuid: riotAccounts.puuid })
-    .from(riotAccounts).where(eq(riotAccounts.userId, userId)).limit(1);
-  if (!account) throw new NotLinkedError("No Riot account is linked");
-
-  const key = `${account.id}:${requestedCount}`;
-  const inFlight = historyImports.get(key);
-  if (inFlight) return await inFlight;
-  const request = withAccountHistoryLock(account.id, () =>
-    importHistoryLocked(account.id, account.puuid, requestedCount, dependencies)
-  ).finally(() => historyImports.delete(key));
-  historyImports.set(key, request);
-  return await request;
 }
 
 export async function linkRiotAccount(

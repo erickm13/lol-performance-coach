@@ -10,19 +10,19 @@ Frontend: Next.js 14 / React 18 / TypeScript, Tailwind and global CSS; Vitest/js
 
 ## Data storage
 
-PostgreSQL 16 in Compose persists to `postgres_data`; host port 5433 maps to container 5432. `DATABASE_URL` is required at backend import time. Drizzle defines 15 public tables in [schema.ts](../backend/src/db/schema.ts):
+PostgreSQL 16 in Compose persists to `postgres_data`; host port 5433 maps to container 5432. `DATABASE_URL` is required at backend import time. Drizzle defines 14 public tables in [schema.ts](../backend/src/db/schema.ts):
 
 | Domain | Tables and relationships |
 | --- | --- |
 | Identity | `users`; one-to-one `player_profiles`; `auth_tokens` for verification/reset. |
 | Riot ingestion | `riot_accounts` references users and uniquely identifies a PUUID; `ingestion_jobs` tracks attempts, counts, partial/error status. |
 | Match data | `matches` uniquely identifies Riot matches and caches raw detail/timeline JSONB; `match_participants` connects account to match; `match_teammates` references participant; `match_metrics` is one-to-one with participant. |
-| Training | Account → `weaknesses`; `training_plans` → ordered `training_plan_items` → `plan_progress`; `training_evaluations` stores role/window snapshots and links each reevaluation to its predecessor. |
+| Training | Account → `weaknesses`, `training_plans` → ordered `training_plan_items` → `plan_progress`. Weakness evidence and item evidence references contain participant UUIDs. |
 | Device bridge | `live_draft_connections` stores one expiring/revocable token hash and latest snapshot per user. |
 
 API match IDs are internal UUIDs, distinct from Riot match IDs. Map coaching persists in `match_metrics.extra.mapInsights`; raw Riot payloads remain server-side. See [matches route:268](../backend/src/routes/matches.ts#L268), [insight write:431](../backend/src/routes/matches.ts#L431). The ingestion implementation stores the linked player's participant/metrics and teammate records, rather than normalizing all ten players into participant rows ([ingestMatches:105](../backend/src/riot/ingest.ts#L105)).
 
-Committed migrations `0000`–`0012` (13 journal entries) are applied by `runMigrations`, relative to the backend working directory; migration `0012` adds `training_evaluations`. Backend startup applies pending committed migrations, so normal setup does not need to generate a migration. Sources: [db/migrate.ts](../backend/src/db/migrate.ts), [deno tasks](../backend/deno.json), [drizzle.config.ts](../backend/drizzle.config.ts). No Redis client/queue was found in backend source; `REDIS_URL` is reserved in [.env.example](../.env.example).
+Committed migrations `0000`–`0010` are applied by `runMigrations`, relative to the backend working directory. `db:generate` authors migrations from the schema; applying existing migrations is sufficient for normal setup. Sources: [db/migrate.ts](../backend/src/db/migrate.ts), [deno tasks](../backend/deno.json), [drizzle.config.ts](../backend/drizzle.config.ts). No Redis client/queue was found in backend source; `REDIS_URL` is reserved in [.env.example](../.env.example).
 
 ## External dependencies
 
@@ -58,11 +58,9 @@ Configure `RIOT_API_KEY` for imports, `RESEND_API_KEY` for email, and either coa
 
 CI commands: backend `deno task lint`, `db:generate`, `db:migrate`, `test`; frontend `npm run lint`, `npm test`, `npm run build`. [CI](../.github/workflows/ci.yml). Backend tests run migrations and write fixtures: use a disposable database. [check-ci.sh](../backend/scripts/check-ci.sh) creates one in Docker and cleans it up; do not aim tests at a valued match database.
 
-## Verification results (onboarding baseline)
+## Verification results
 
-The table below records checks on the earlier onboarding snapshot; it does not verify the measurable-training API or browser acceptance. Use the current [project progress](project_progress.md) and [latest session](latest_session_work.md) for active deployment evidence.
-
-Run on that snapshot using Node 24.3.0, npm 11.11.1, temporary Deno 2.9.6, and disposable PostgreSQL 16.15. Node 20 CI/container parity was not exercised. Deno/npm caches and PostgreSQL data were placed in `/tmp`; the database was stopped after checks. External-service credentials were unset for backend checks; transports are mocked in provider tests.
+Run on the recorded onboarding date using Node 24.3.0, npm 11.11.1, temporary Deno 2.9.6, and disposable PostgreSQL 16.15. Node 20 CI/container parity was not exercised. Deno/npm caches and PostgreSQL data were placed in `/tmp`; the database was stopped after checks. External-service credentials were unset for backend checks; transports are mocked in provider tests.
 
 | Command / check | Observed result |
 | --- | --- |

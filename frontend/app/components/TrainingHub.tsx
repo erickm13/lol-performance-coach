@@ -1,292 +1,649 @@
 "use client";
-
+import { AcademyText } from "./AcademyText";
+import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useTrainingEvaluation } from "../lib/useTrainingEvaluation";
+import { useState } from "react";
+import { useResource } from "../lib/useResource";
+import { useTrainingPlan } from "../lib/useTrainingPlan";
 import {
-  localizeRankLabel,
-  roleLabel,
-  TRAINING_ROLES,
-  type TrainingEvaluation,
-  type TrainingRole,
-} from "../lib/trainingEvaluation";
-import { TrainingEvaluationResults } from "./TrainingEvaluationResults";
-import { TrainingReplayPanel } from "./TrainingReplayPanel";
-import { ScrollRevealRoot } from "./ScrollRevealRoot";
+  CATEGORIES,
+  GOALS,
+  itemCategory,
+  itemTitle,
+  type PlanItem,
+  SEVERITIES,
+  trainingCopy as normalizeTrainingCopy,
+  type WeaknessData,
+} from "../lib/training";
 import { ScreenState } from "./ScreenState";
+import { ScrollRevealRoot } from "./ScrollRevealRoot";
+import { CountUp } from "./CountUp";
+import { ProgressMeter } from "./ProgressMeter";
+import { Tooltip } from "./Tooltip";
+import { useDataDragon } from "../lib/useDataDragon";
+import { ChampionIcon } from "./ChampionIcon";
+import { LearningIcon } from "./LearningIcon";
 
-function isTrainingRole(value: string): value is TrainingRole {
-  return TRAINING_ROLES.some((role) => role === value);
+const SPOTS: Record<string, { x: number; y: number; label: string }> = {
+  farming: {
+    x: 49,
+    y: 48,
+    label: "Línea central; adapta el ejercicio a tu línea",
+  },
+  vision: { x: 40, y: 36, label: "Río superior" },
+  early_game: {
+    x: 23,
+    y: 43,
+    label: "Línea superior; adapta el ejercicio a tu línea",
+  },
+  consistency: {
+    x: 72,
+    y: 75,
+    label: "Línea inferior; adapta el ejercicio a tu línea",
+  },
+  objectives: { x: 58, y: 63, label: "Río junto al dragón" },
+};
+const date = (value: string) =>
+  new Date(`${value}T12:00:00`).toLocaleDateString("es", {
+    day: "numeric",
+    month: "short",
+  });
+
+function trainingCopy(value: string) {
+  return <AcademyText text={normalizeTrainingCopy(value)} />;
 }
-
-function outcomeMessage(data: TrainingEvaluation) {
-  if (data.message) return localizeRankLabel(data.message);
-  switch (data.outcome) {
-    case "created":
-      return "Evaluación guardada con tus partidas recientes.";
-    case "reviewed":
-      return "Ciclo revisado con 10 partidas nuevas, sin reutilizar la muestra anterior.";
-    case "unchanged":
-      return "Todavía no hay un bloque nuevo de 10 partidas. Tu evaluación anterior sigue disponible.";
-    case "insufficient_matches":
-      return `Encontramos ${data.sample.count} de ${data.sample.required} partidas elegibles. Tu evaluación anterior se conserva.`;
-    case "scan_limit":
-      return `Se alcanzó el límite de búsqueda tras revisar ${data.sample.scanned} partidas. Tu evaluación anterior se conserva.`;
-    default:
-      return "";
-  }
-}
-
-function EligibilityNotice({ data }: { data: TrainingEvaluation }) {
-  const { status, tier, targetTier, message } = data.eligibility;
-  const currentRank = localizeRankLabel(tier);
-  const nextRank = localizeRankLabel(targetTier);
-  if (status === "unlinked" || !data.linked) {
-    return (
-      <div className="te-state te-state-neutral" role="status">
-        <div>
-          <strong>Vincula tu cuenta de Riot para empezar</strong>
-          <p>{message ? localizeRankLabel(message) : "Conecta tu cuenta y vuelve cuando haya partidas SoloQ disponibles."}</p>
-        </div>
-        <Link className="rune-btn" href="/dashboard">Vincular cuenta</Link>
-      </div>
-    );
-  }
-  if (status === "unranked") {
-    return (
-      <div className="te-state te-state-neutral" role="status">
-        <div>
-          <strong>Necesitas un rango SoloQ actual</strong>
-          <p>{message ? localizeRankLabel(message) : "Actualiza tu rango SoloQ desde el panel para comparar tu rendimiento."}</p>
-        </div>
-        <Link className="btn-outline" href="/dashboard">Actualizar mi rango</Link>
-      </div>
-    );
-  }
-  if (status === "coaching") {
-    return (
-      <div className="te-state te-state-coaching" role="status">
-        <div>
-          <strong>Evaluación por partidas disponible hasta Platino</strong>
-          <p>{message ? localizeRankLabel(message) : `Para ${currentRank || "este rango"}, estamos preparando una modalidad futura de acompañamiento profesional.`}</p>
-          <p className="te-state-note">
-            {currentRank && nextRank ? `${currentRank} → ${nextRank}. ` : ""}
-            No hay reservas ni sesiones disponibles desde esta página.
-          </p>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="te-state te-state-ready" role="status">
-      <span className="te-ready-mark" aria-hidden="true">✓</span>
-      <div>
-        <strong>{currentRank && nextRank ? `${currentRank} → ${nextRank}` : "Rango elegible"}</strong>
-        <p>{message ? localizeRankLabel(message) : "Tu muestra se compara con la referencia del siguiente rango."}</p>
-      </div>
-    </div>
-  );
-}
-
 export function TrainingHub() {
-  const [selectedRole, setSelectedRole] = useState<TrainingRole | null>(null);
-  const [roleInitialized, setRoleInitialized] = useState(false);
-  const evaluation = useTrainingEvaluation(selectedRole);
-  const metadata = evaluation.metadata;
-
-  useEffect(() => {
-    if (!metadata || roleInitialized) return;
-    const preferred = metadata.current?.role ?? metadata.role ??
-      metadata.preferredRole;
-    if (preferred && metadata.roles.some((role) => role.id === preferred)) {
-      setSelectedRole(preferred);
-    }
-    setRoleInitialized(true);
-  }, [metadata, roleInitialized]);
-
-  if (!metadata && evaluation.error) {
+  const weaknesses = useResource<WeaknessData>("/riot/weaknesses");
+  const plan = useTrainingPlan();
+  const assets = useDataDragon();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(false);
+  const error = weaknesses.error || plan.error;
+  if (error) {
     return (
-      <div className="screen-stack motion-page training-page learning-page training-evaluation">
-        <ScreenState
-          title="No pudimos cargar tu evaluación"
-          retry={evaluation.retry}
+      <ScreenState
+        title="No pudimos cargar tu entrenamiento"
+        retry={() => {
+          weaknesses.reload();
+          plan.reload();
+        }}
+      >
+        {error}
+      </ScreenState>
+    );
+  }
+  if (!weaknesses.data || !plan.data) {
+    return <ScreenState title="Preparando tu entrenamiento…" />;
+  }
+  if (weaknesses.data.linked === false) {
+    return (
+      <ScreenState
+        title="Tu entrenamiento empieza con tus partidas"
+        link={{ href: "/dashboard", label: "Vincular cuenta de Riot" }}
+      >
+        Conecta tu cuenta para crear un plan basado en tus partidas.
+      </ScreenState>
+    );
+  }
+  const { items } = plan.data;
+  const drills = items.filter((item) => item.type === "drill");
+  const recommendations = items.filter((item) =>
+    !["focus_area", "drill"].includes(item.type)
+  );
+  const pending = drills.filter((item) => !item.completed);
+  const done = drills.length - pending.length;
+  const progress = drills.length ? Math.round(done / drills.length * 100) : 0;
+  const next = pending[0];
+  const focus = items.find((item) => item.type === "focus_area");
+  const urgent = weaknesses.data.weaknesses[0];
+  const category = focus ? itemCategory(focus) : urgent?.category;
+  const groups = [
+    ...new Set(
+      items.filter((item) => ["focus_area", "drill"].includes(item.type)).map(
+        itemCategory,
+      ),
+    ),
+  ].sort((a, b) => {
+    const hasPending = (group: string) =>
+      drills.some((item) => itemCategory(item) === group && !item.completed);
+    return Number(hasPending(b)) - Number(hasPending(a));
+  });
+  const selected = drills.find((item) => item.id === selectedId) ?? next ??
+    drills[0];
+  const selectedSpot = selected ? SPOTS[itemCategory(selected)] : null;
+  const enough = !weaknesses.data.sample ||
+    weaknesses.data.sample.count >= weaknesses.data.sample.required;
+  function check(item: PlanItem, label: string) {
+    return (
+      <div className="training-item-action">
+        <button
+          type="button"
+          className={item.completed ? "btn-outline" : "rune-btn btn-sm"}
+          disabled={item.completed || plan.pending.includes(item.id)}
+          onClick={() => plan.complete(item.id)}
+          aria-label={`${label}: ${itemTitle(item)}`}
         >
-          {evaluation.error}
-        </ScreenState>
-        <TrainingReplayPanel />
+          {item.completed
+            ? "✓ Completado"
+            : plan.pending.includes(item.id)
+            ? "Guardando…"
+            : label}
+        </button>
+        {plan.itemErrors[item.id] && (
+          <p className="text-ember" role="alert">{plan.itemErrors[item.id]}</p>
+        )}
       </div>
     );
   }
-  if (!metadata && evaluation.loading) {
-    return (
-      <div className="screen-stack motion-page training-page learning-page training-evaluation">
-        <ScreenState title="Buscando tus partidas y preparando la evaluación…">
-          Puede tardar más de un minuto. Estamos consultando los datos de tus partidas; esta evaluación no se genera con IA.
-        </ScreenState>
-        <TrainingReplayPanel />
-      </div>
-    );
+  function explanation(item: PlanItem) {
+    return item.llmExplanation && item.llmExplanation !== item.description
+      ? (
+        <details className="training-explanation">
+          <summary>Por qué lo recomienda el coach</summary>
+          <p>{trainingCopy(item.llmExplanation)}</p>
+        </details>
+      )
+      : null;
   }
-  if (!metadata) {
-    return (
-      <div className="screen-stack motion-page training-page learning-page training-evaluation">
-        <ScreenState title="Aún no hay información para evaluar" retry={evaluation.retry} />
-        <TrainingReplayPanel />
-      </div>
-    );
-  }
-
-  const data = evaluation.data;
-  const statusData = data ?? (
-    selectedRole === null && metadata.role === null ? metadata : null
-  );
-  const roles = metadata.roles.length
-    ? metadata.roles
-    : TRAINING_ROLES.map((id) => ({ id, label: roleLabel(id) }));
-  const linked = data?.linked ?? metadata.linked;
-  const eligible = data?.eligibility.status === "eligible";
-  const canEvaluate = Boolean(
-    selectedRole && data && linked && eligible && !evaluation.loading &&
-      !evaluation.evaluating,
-  );
-
   return (
-    <ScrollRevealRoot className="screen-stack motion-page training-page learning-page training-evaluation">
+    <ScrollRevealRoot className="screen-stack motion-page training-page learning-page">
       <header className="page-head" data-reveal="up">
         <div>
           <span className="learning-eyebrow">DE LA REVISIÓN A LA PRÁCTICA</span>
           <h2>Tu entrenamiento</h2>
           <p className="page-sub">
-            Evalúa 10 partidas SoloQ de tu posición y convierte la comparación con el siguiente rango en metas numéricas.
+            Un ejercicio a la vez. Elige tu práctica y registra lo que
+            completes.
           </p>
         </div>
-        <Link href="/dashboard/debilidades" className="btn-outline learning-page-link">
+        <Link
+          href="/dashboard/debilidades"
+          className="btn-outline learning-page-link"
+        >
           Ver mis debilidades →
         </Link>
       </header>
-
-      <section className="te-selector section-surface" aria-labelledby="te-selector-title">
-        <div className="te-selector-copy">
-          <span className="te-eyebrow">EVALUACIÓN POR POSICIÓN</span>
-          <h3 id="te-selector-title">Elige dónde quieres mejorar</h3>
-          <p>Se usarán tus 10 partidas elegibles más recientes de SoloQ en esa posición. Las reevaluaciones comparan las 10 siguientes.</p>
-        </div>
-        <div className="te-selector-controls">
-          <label htmlFor="training-role">Posición</label>
-          <select
-            id="training-role"
-            className="rune-field"
-            value={selectedRole ?? ""}
-            disabled={evaluation.evaluating}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              setSelectedRole(isTrainingRole(value) ? value : null);
-            }}
-          >
-            <option value="">Elige una posición</option>
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>{roleLabel(role.id, role.label)}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="rune-btn"
-            disabled={!canEvaluate}
-            onClick={() => void evaluation.evaluate()}
-          >
-            {evaluation.evaluating
-              ? "Buscando partidas…"
-              : data?.current
-              ? "Reevaluar"
-              : "Evaluar"}
-          </button>
-        </div>
-      </section>
-
-      {evaluation.loading && selectedRole && (
-        <p className="te-loading" role="status">
-          Buscando partidas SoloQ elegibles para {roleLabel(selectedRole)}. Puede tardar más de un minuto.
-        </p>
+      {plan.notice && (
+        <p className="training-save-notice" role="status">{plan.notice}</p>
       )}
-      {evaluation.error && (
-        <div className="te-alert" role="alert">
-          <span>{evaluation.error}</span>
-          <button type="button" className="btn-outline" onClick={evaluation.retry}>Reintentar</button>
-        </div>
-      )}
-      {evaluation.mutationError && (
-        <div className="te-alert" role="alert">
-          <span>{evaluation.mutationError}</span>
-          <button type="button" className="btn-outline" onClick={() => void evaluation.evaluate()}>
-            Intentar de nuevo
-          </button>
-        </div>
-      )}
-      {(evaluation.notice ?? (data?.outcome !== "loaded" ? data?.message : null)) && (
-        <p className="te-outcome" role="status">
-          {localizeRankLabel(evaluation.notice ?? data?.message)}
-        </p>
-      )}
-
-      {statusData && <EligibilityNotice data={statusData} />}
-
-      {data && selectedRole && data.eligibility.status === "eligible" && (
-        <div className="te-sample-status" role="status">
-          <div>
-            <strong>
-              Muestra: {data.sample.count} de {data.sample.required} partidas necesarias
-            </strong>
-            <span>
-              {data.sample.kind === "reevaluation"
-                ? "Bloque nuevo, sin solapamiento con la evaluación anterior."
-                : "Partidas recientes de SoloQ en la posición elegida."}
+      <div className="training-overview">
+        <section
+          className="training-focus training-start-card section-surface"
+          data-reveal="left"
+          aria-labelledby="training-start-title"
+        >
+          <div className="training-start-meta">
+            <span className="learning-card-kicker">
+              <LearningIcon
+                kind={next ? "practice" : drills.length ? "check" : "target"}
+              />
+              {next
+                ? "EMPIEZA AQUÍ"
+                : drills.length
+                ? "EJERCICIOS COMPLETADOS"
+                : "TU PUNTO DE PARTIDA"}
             </span>
+            {plan.data.plan && (
+              <span className="learning-week-date">
+                {date(plan.data.plan.weekStart)} —{" "}
+                {date(plan.data.plan.weekEnd)}
+              </span>
+            )}
           </div>
-          {data.sample.limited ? (
-            <p>La búsqueda revisó {data.sample.scanned} partidas y alcanzó su límite. Puedes evaluar de nuevo más adelante.</p>
-          ) : data.sample.count < data.sample.required ? (
-            <p>La muestra aún está incompleta. El botón Evaluar seguirá buscando partidas y no depende de este conteo previo.</p>
-          ) : (
-            <p>La muestra está lista para comparar tu rendimiento con el siguiente rango.</p>
+          <div className="training-start-copy">
+            <span className="learning-topic-label">
+              {next
+                ? CATEGORIES[itemCategory(next)] ?? "Práctica personalizada"
+                : "Tu plan semanal"}
+            </span>
+            <h3 id="training-start-title">
+              {next
+                ? itemTitle(next)
+                : drills.length
+                ? "Has completado tus ejercicios"
+                : enough
+                ? "Prepara tu próxima práctica"
+                : "Completa tu muestra de partidas"}
+            </h3>
+            <p className="desc">
+              {next
+                ? trainingCopy(next.description)
+                : drills.length
+                ? "Revisa tus próximas partidas para observar cómo aplicaste lo aprendido. Tu siguiente plan estará disponible la próxima semana."
+                : trainingCopy(
+                  focus?.description ?? urgent?.description ?? (enough
+                    ? "No hay patrones de debilidad detectados en la muestra actual. Sigue revisando tus decisiones."
+                    : `Necesitas ${
+                      weaknesses.data.sample?.required ?? 10
+                    } partidas con métricas para detectar patrones.`),
+                )}
+            </p>
+          </div>
+          <div className="training-start-actions">
+            {next
+              ? (
+                <a
+                  className="rune-btn"
+                  href={`#exercise-${next.id}`}
+                  onClick={() => setSelectedId(next.id)}
+                >
+                  Empezar ejercicio <span aria-hidden="true">→</span>
+                </a>
+              )
+              : drills.length
+              ? (
+                <Link className="rune-btn" href="/dashboard/historial">
+                  Revisar mis partidas →
+                </Link>
+              )
+              : !plan.data.plan
+              ? enough
+                ? (
+                  <button
+                    className="rune-btn"
+                    disabled={plan.generating}
+                    onClick={plan.generate}
+                  >
+                    {plan.generating
+                      ? "Preparando tu plan…"
+                      : "Generar mi plan semanal"}
+                  </button>
+                )
+                : (
+                  <Link className="rune-btn" href="/dashboard">
+                    Actualizar partidas
+                  </Link>
+                )
+              : null}
+            {next && (
+              <span>
+                {pending.length} {pending.length === 1
+                  ? "ejercicio pendiente"
+                  : "ejercicios pendientes"}
+              </span>
+            )}
+          </div>
+          {category && (
+            <details className="training-weekly-context">
+              <summary>
+                <LearningIcon kind="target" />Objetivo de esta
+                semana<span aria-hidden="true">+</span>
+              </summary>
+              <div>
+                <strong>
+                  {GOALS[category] ??
+                    "Lleva tus objetivos a la siguiente partida."}
+                </strong>
+                <p className="desc">
+                  {trainingCopy(
+                    focus?.description ?? urgent?.description ?? "",
+                  )}
+                </p>
+                <Link
+                  className="rune-link"
+                  href={`/dashboard/debilidades#weakness-${category}`}
+                >
+                  Revisar el análisis de esta área →
+                </Link>
+                <p className="learning-context-note">
+                  {plan.data.plan
+                    ? "Este objetivo pertenece al plan guardado. Las debilidades pueden cambiar al sincronizar nuevas partidas."
+                    : "Este objetivo parte del análisis actual de tus partidas."}
+                </p>
+              </div>
+            </details>
           )}
-        </div>
-      )}
-      {selectedRole && evaluation.loading && !data && (
-        <div className="te-loading-card" role="status">
-          <span className="te-loading-mark" aria-hidden="true" />
-          <div>
-            <strong>Consultando tu muestra de {roleLabel(selectedRole)}</strong>
-            <p>Buscamos partidas clasificatorias SoloQ y aplicamos los límites de elegibilidad del servidor.</p>
+          {urgent && !focus && !plan.data.plan && (
+            <span className={`badge badge-${urgent.severity}`}>
+              Prioridad {SEVERITIES[urgent.severity] ?? urgent.severity}
+            </span>
+          )}
+          {plan.generating && (
+            <p className="page-sub" role="status">
+              El coach está preparando las explicaciones. Puedes esperar aquí.
+            </p>
+          )}
+          {plan.mutationError && (
+            <p className="text-ember" role="alert">{plan.mutationError}</p>
+          )}
+          {plan.data.message && (
+            <p className="page-sub" role="status">{plan.data.message}</p>
+          )}
+        </section>
+        <section
+          className="section-surface training-progress-card"
+          data-reveal="right"
+          aria-labelledby="training-progress-title"
+        >
+          <div className="training-progress-heading">
+            <span className="learning-card-kicker">PASO A PASO</span>
+            <h3 id="training-progress-title">Tu progreso semanal</h3>
           </div>
-        </div>
-      )}
-      {selectedRole && !data && !evaluation.loading && !evaluation.error && (
-        <div className="te-empty section-surface">
-          <span className="te-empty-mark" aria-hidden="true">◇</span>
-          <div>
-            <h3>Elige una posición para comenzar</h3>
-            <p>La evaluación no inicia hasta que selecciones una posición y pulses Evaluar.</p>
+          <div className="training-progress">
+            <strong className="training-progress-value">
+              {drills.length
+                ? <CountUp value={progress} from={100} suffix="%" startOnView />
+                : "—"}
+            </strong>
+            <p>
+              {drills.length
+                ? (
+                  <>
+                    <CountUp value={done} startOnView /> de{" "}
+                    <CountUp value={drills.length} startOnView />{" "}
+                    ejercicios completados
+                  </>
+                )
+                : plan.data.plan
+                ? "Este plan contiene recomendaciones, sin ejercicios."
+                : "Genera tu plan para comenzar."}
+            </p>
+            {!!drills.length && (
+              <ProgressMeter
+                value={progress}
+                label="Ejercicios completados esta semana"
+              />
+            )}
+            {!!drills.length && (
+              <div className="training-progress-legend">
+                <span>
+                  <i />
+                  {pending.length} pendientes
+                </span>
+                <span>
+                  <i />
+                  {done} completados
+                </span>
+              </div>
+            )}
+            <p className="learning-context-note">
+              Registra la práctica que completas. Tu evolución en el juego se
+              observa en las próximas partidas.
+            </p>
           </div>
-        </div>
+        </section>
+      </div>
+      {!!groups.length && (
+        <section
+          id="weekly-plan"
+          className="training-weekly-plan"
+          data-reveal="up"
+          aria-labelledby="weekly-plan-title"
+        >
+          <header className="learning-section-intro training-plan-intro">
+            <div>
+              <h3 id="weekly-plan-title">Tus ejercicios de esta semana</h3>
+              <p>
+                Practica la indicación y márcala como completada cuando
+                termines.
+              </p>
+            </div>
+            <div
+              className="learning-filter"
+              role="group"
+              aria-label="Filtrar ejercicios"
+            >
+              <button
+                type="button"
+                aria-pressed={!showDone}
+                onClick={() => setShowDone(false)}
+              >
+                Pendientes <span>{pending.length}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={showDone}
+                onClick={() => setShowDone(true)}
+              >
+                Todos <span>{drills.length}</span>
+              </button>
+            </div>
+          </header>
+          <div className="training-groups">
+            {groups.map((group) => {
+              const groupItems = items.filter((item) =>
+                itemCategory(item) === group
+              );
+              const groupFocus = groupItems.find((item) =>
+                item.type === "focus_area"
+              );
+              const groupDrills = groupItems.filter((item) =>
+                item.type === "drill"
+              );
+              const groupDone = groupDrills.filter((item) =>
+                item.completed
+              ).length;
+              return (
+                <article
+                  key={group}
+                  id={`training-${group}`}
+                  className={`training-group${
+                    groupDrills.length && groupDone === groupDrills.length
+                      ? " training-group-done"
+                      : ""
+                  }`}
+                  data-reveal="up"
+                >
+                  <div className="training-group-head">
+                    <span className="learning-category-icon">
+                      <LearningIcon
+                        kind={groupDone === groupDrills.length &&
+                            groupDrills.length
+                          ? "check"
+                          : group}
+                      />
+                    </span>
+                    <div>
+                      <h3>{CATEGORIES[group] ?? "Práctica personalizada"}</h3>
+                      <span className="training-group-count">
+                        {groupDrills.length
+                          ? (
+                            <>
+                              <CountUp value={groupDone} startOnView /> de{" "}
+                              {groupDrills.length} ejercicios completados
+                            </>
+                          )
+                          : "Objetivo de tu plan"}
+                      </span>
+                    </div>
+                    <Link
+                      className="rune-link"
+                      href={`/dashboard/debilidades#weakness-${group}`}
+                    >
+                      Ver el hallazgo →
+                    </Link>
+                  </div>
+                  {groupFocus && (
+                    <div className="training-group-focus">
+                      <details className="training-explanation">
+                        <summary>¿Por qué está en tu plan?</summary>
+                        <p className="desc">
+                          {trainingCopy(groupFocus.description)}
+                        </p>
+                        {groupFocus.llmExplanation && (
+                          <p>{trainingCopy(groupFocus.llmExplanation)}</p>
+                        )}
+                        {check(groupFocus, "He revisado el objetivo")}
+                      </details>
+                    </div>
+                  )}
+                  {groupDrills.filter((item) => showDone || !item.completed)
+                    .sort((a, b) => Number(a.completed) - Number(b.completed))
+                    .map((item) => (
+                      <div
+                        id={`exercise-${item.id}`}
+                        key={item.id}
+                        className={`training-exercise${
+                          item.completed ? " completed" : ""
+                        }`}
+                        data-reveal="up"
+                      >
+                        <div>
+                          <div className="training-exercise-meta">
+                            <span className="learning-card-kicker">
+                              EJERCICIO{" "}
+                              {String(drills.indexOf(item) + 1).padStart(
+                                2,
+                                "0",
+                              )}
+                            </span>
+                            <span
+                              className={`learning-status${
+                                item.completed ? " is-done" : ""
+                              }`}
+                            >
+                              {item.completed
+                                ? (
+                                  <>
+                                    <LearningIcon kind="check" />Completado
+                                  </>
+                                )
+                                : "Pendiente"}
+                            </span>
+                          </div>
+                          <h4>{itemTitle(item)}</h4>
+                          <p className="desc">
+                            {trainingCopy(item.description)}
+                          </p>
+                          {explanation(item)}
+                          <a
+                            href="#practice-map"
+                            className="rune-link"
+                            onClick={() => setSelectedId(item.id)}
+                          >
+                            Ver zona de práctica →
+                          </a>
+                        </div>
+                        {check(item, "Marcar como completado")}
+                      </div>
+                    ))}
+                  {!showDone && groupDrills.length > 0 &&
+                    groupDrills.every((item) => item.completed) && (
+                    <p className="training-complete-note">
+                      ✓ Ejercicios de este objetivo completados.
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
-      {statusData?.eligibility.status === "unranked" && (
-        <div className="te-unranked-help">
-          <strong>¿No aparece tu rango?</strong>
-          <span>Sincroniza tu cuenta desde el panel y vuelve a esta evaluación.</span>
-        </div>
+      {!!recommendations.length && (
+        <section className="section-surface" data-reveal="up">
+          <header className="champ-stats-head">
+            <h3>Campeones para acompañar tu práctica</h3>
+            <span>Recomendaciones adicionales</span>
+          </header>
+          <div className="training-champions">
+            {recommendations.map((item) => {
+              const champion = /^(?:Priorizar|Evitar) (\S+)/.exec(item.title)
+                ?.[1];
+              return (
+                <article
+                  key={item.id}
+                  className="training-champion"
+                  data-reveal="up"
+                >
+                  {champion && (
+                    <ChampionIcon
+                      champion={champion}
+                      version={assets.version}
+                      className="mini-champ"
+                    />
+                  )}
+                  <div>
+                    <span className="teaser-label">
+                      {item.type === "champion_priority"
+                        ? "Priorizar"
+                        : item.type === "champion_avoid"
+                        ? "Limitar por ahora"
+                        : "Recomendación"}
+                    </span>
+                    <h4>{item.title}</h4>
+                    <p className="desc">{trainingCopy(item.description)}</p>
+                    {explanation(item)}
+                    {check(item, "He revisado la recomendación")}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
-      {data && selectedRole && data.eligibility.status === "eligible" && (
-        <TrainingEvaluationResults
-          current={data.current}
-          history={data.history}
-          roles={data.roles}
-          requiredMatches={data.sample.required}
-          outcomeNote={data.outcome !== "loaded" && !data.message
-            ? outcomeMessage(data)
-            : null}
-        />
+      {!!drills.length && (
+        <section id="practice-map" className="section-surface" data-reveal="up">
+          <header className="champ-stats-head">
+            <h3>¿Dónde puedes practicar?</h3>
+            <span>Apoyo visual · zona orientativa</span>
+          </header>
+          <div className="section-body">
+            <label className="practice-selector">
+              Ejercicio a explorar<select
+                className="rune-field"
+                value={selected?.id ?? ""}
+                onChange={(event) =>
+                  setSelectedId(event.target.value)}
+              >
+                {drills.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {itemTitle(item)}
+                    {item.completed ? " · Completado" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="practice-layout">
+              <div className="practice-map">
+                <Image
+                  src="/maps/rift-template.png"
+                  width={1400}
+                  height={964}
+                  alt="Mapa ilustrado con una zona sugerida para practicar el ejercicio seleccionado"
+                />
+                {selectedSpot && (
+                  <div
+                    className="practice-marker"
+                    style={{
+                      left: `${selectedSpot.x}%`,
+                      top: `${selectedSpot.y}%`,
+                    }}
+                  >
+                    <Tooltip
+                      label={selectedSpot.label}
+                      content={
+                        <>
+                          <strong className="tooltip-title">
+                            {selectedSpot.label}
+                          </strong>
+                          <p className="tooltip-copy">
+                            {selected && trainingCopy(selected.description)}
+                          </p>
+                        </>
+                      }
+                    >
+                      <span className="practice-marker-dot">◎</span>
+                    </Tooltip>
+                  </div>
+                )}
+              </div>
+              <div className="practice-checklist">
+                <h3>{selected && itemTitle(selected)}</h3>
+                <p className="desc">
+                  {selected && trainingCopy(selected.description)}
+                </p>
+                <p className="page-sub">
+                  {selectedSpot?.label ??
+                    "Adapta este ejercicio a tu rol y a tu línea."}. La zona
+                  señala dónde practicar; no representa un error observado en
+                  una partida.
+                </p>
+                {selected && check(selected, "Marcar como completado")}
+              </div>
+            </div>
+          </div>
+        </section>
       )}
-      <TrainingReplayPanel />
     </ScrollRevealRoot>
   );
 }

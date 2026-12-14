@@ -3,14 +3,7 @@ const PLATFORM = "la1";
 
 export class RiotNotFoundError extends Error {}
 export class RiotAuthError extends Error {}
-export class RiotRateLimitError extends Error {
-  retryAfterSeconds: number | null;
-
-  constructor(message: string, retryAfterSeconds: number | null = null) {
-    super(message);
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
+export class RiotRateLimitError extends Error {}
 export class RiotApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -27,107 +20,13 @@ function getApiKey(): string {
   return key;
 }
 
-type RiotFetchOptions = { bulk?: boolean };
-type RiotRateWindow = { limit: number; seconds: number; resetAt: number };
-
-const RIOT_BULK_SPACING_MS = 1_250;
-let nextBulkRequestAt = 0;
-let retryAfterUntil = 0;
-const rateWindows = new Map<string, RiotRateWindow[]>();
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function parseRetryAfter(value: string | null, now = Date.now()): number | null {
-  if (!value) return null;
-  const seconds = Number(value);
-  if (Number.isFinite(seconds) && seconds >= 0) return seconds;
-  const date = Date.parse(value);
-  return Number.isFinite(date) ? Math.max(0, (date - now) / 1000) : null;
-}
-
-function parseRatePairs(value: string | null): Array<[number, number]> {
-  if (!value) return [];
-  return value.split(",").flatMap((part) => {
-    const [limitRaw, secondsRaw] = part.trim().split(":");
-    const limit = Number(limitRaw);
-    const seconds = Number(secondsRaw);
-    return Number.isFinite(limit) && limit > 0 && Number.isFinite(seconds) &&
-        seconds > 0
-      ? [[limit, seconds] as [number, number]]
-      : [];
-  });
-}
-
-function riotMethodKey(url: string): string {
-  return new URL(url).pathname
-    .replace(/\/by-puuid\/[^/]+/, "/by-puuid/{puuid}")
-    .replace(/\/matches\/[^/]+(?=\/timeline|$)/, "/matches/{matchId}");
-}
-
-function recordRateWindows(response: Response, url: string): void {
-  const now = Date.now();
-  const buckets = [
-    {
-      key: "app",
-      limits: response.headers.get("X-App-Rate-Limit"),
-      counts: response.headers.get("X-App-Rate-Limit-Count"),
-    },
-    {
-      key: `method:${riotMethodKey(url)}`,
-      limits: response.headers.get("X-Method-Rate-Limit"),
-      counts: response.headers.get("X-Method-Rate-Limit-Count"),
-    },
-  ];
-  for (const bucket of buckets) {
-    const limits = parseRatePairs(bucket.limits);
-    const counts = parseRatePairs(bucket.counts);
-    if (limits.length === 0) continue;
-    rateWindows.set(bucket.key, limits.map(([limit, seconds], index) => {
-      const count = counts[index]?.[0] ?? 0;
-      return {
-        limit,
-        seconds,
-        resetAt: count >= limit ? now + seconds * 1_000 : now,
-      };
-    }));
-  }
-}
-
-async function waitForRateSlot(url: string, bulk: boolean): Promise<void> {
-  const methodKey = `method:${riotMethodKey(url)}`;
-  while (true) {
-    const now = Date.now();
-    const activeWindows = [
-      ...(rateWindows.get("app") ?? []),
-      ...(rateWindows.get(methodKey) ?? []),
-    ].filter((window) => window.resetAt > now);
-    const blockedUntil = Math.max(
-      retryAfterUntil,
-      ...activeWindows.map((window) => window.resetAt),
-      bulk ? nextBulkRequestAt : 0,
-    );
-    const waitMs = blockedUntil - now;
-    if (waitMs <= 0) {
-      if (bulk) nextBulkRequestAt = now + RIOT_BULK_SPACING_MS;
-      return;
-    }
-    await delay(waitMs);
-  }
-}
-
 async function riotFetch(
   url: string,
   fetchFn: typeof fetch,
-  options: RiotFetchOptions = {},
 ): Promise<Response> {
-  await waitForRateSlot(url, options.bulk === true);
   const res = await fetchFn(url, {
     headers: { "X-Riot-Token": getApiKey() },
   });
-
-  recordRateWindows(res, url);
 
   if (res.status === 404) {
     throw new RiotNotFoundError("No encontrado en Riot");
@@ -136,17 +35,7 @@ async function riotFetch(
     throw new RiotAuthError("Clave de API de Riot inválida o vencida");
   }
   if (res.status === 429) {
-    const retryAfterSeconds = parseRetryAfter(res.headers.get("Retry-After"));
-    if (retryAfterSeconds !== null) {
-      retryAfterUntil = Math.max(
-        retryAfterUntil,
-        Date.now() + retryAfterSeconds * 1_000,
-      );
-    }
-    throw new RiotRateLimitError(
-      "Rate limit de Riot alcanzado",
-      retryAfterSeconds,
-    );
+    throw new RiotRateLimitError("Rate limit de Riot alcanzado");
   }
   if (!res.ok) {
     throw new RiotApiError(res.status, `Riot respondió ${res.status}`);
@@ -161,13 +50,12 @@ export async function getAccountByRiotId(
   gameName: string,
   tagLine: string,
   fetchFn: typeof fetch = fetch,
-  options: RiotFetchOptions = {},
 ): Promise<RiotAccount> {
   const url =
     `https://${ACCOUNT_REGION}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${
       encodeURIComponent(gameName)
     }/${encodeURIComponent(tagLine)}`;
-  const res = await riotFetch(url, fetchFn, options);
+  const res = await riotFetch(url, fetchFn);
   return await res.json();
 }
 
@@ -191,16 +79,10 @@ export async function getMatchIdsByPuuid(
   puuid: string,
   count: number,
   fetchFn: typeof fetch = fetch,
-  options: { start?: number; queueId?: number; bulk?: boolean } = {},
 ): Promise<string[]> {
-  const params = new URLSearchParams({
-    start: String(options.start ?? 0),
-    count: String(count),
-  });
-  if (options.queueId !== undefined) params.set("queue", String(options.queueId));
   const url =
-    `https://${ACCOUNT_REGION}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?${params}`;
-  const res = await riotFetch(url, fetchFn, { bulk: options.bulk });
+    `https://${ACCOUNT_REGION}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?start=0&count=${count}`;
+  const res = await riotFetch(url, fetchFn);
   return await res.json();
 }
 
@@ -216,11 +98,10 @@ export type RiotLeagueEntry = {
 export async function getLeagueEntriesByPuuid(
   puuid: string,
   fetchFn: typeof fetch = fetch,
-  options: RiotFetchOptions = {},
 ): Promise<RiotLeagueEntry[]> {
   const url =
     `https://${PLATFORM}.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`;
-  const res = await riotFetch(url, fetchFn, options);
+  const res = await riotFetch(url, fetchFn);
   return await res.json();
 }
 
@@ -251,23 +132,9 @@ export type RiotMatchParticipant = {
   visionScore: number;
   goldEarned: number;
   totalDamageDealtToChampions: number;
-  damageDealtToTurrets?: number;
-  wardsKilled?: number;
-  wardsPlaced?: number;
-  visionWardsBoughtInGame?: number;
-  totalDamageTaken?: number;
-  totalHeal?: number;
-  totalHealsOnTeammates?: number;
-  totalDamageShieldedOnTeammates?: number;
-  timeCCingOthers?: number;
-  dragonKills?: number;
-  baronKills?: number;
-  turretKills?: number;
-  inhibitorKills?: number;
 };
 
 export type RiotMatch = {
-  metadata?: { matchId?: string };
   info: {
     mapId?: number;
     gameVersion: string;
@@ -281,11 +148,10 @@ export type RiotMatch = {
 export async function getMatchById(
   matchId: string,
   fetchFn: typeof fetch = fetch,
-  options: RiotFetchOptions = {},
 ): Promise<RiotMatch> {
   const url =
     `https://${ACCOUNT_REGION}.api.riotgames.com/lol/match/v5/matches/${matchId}`;
-  const res = await riotFetch(url, fetchFn, options);
+  const res = await riotFetch(url, fetchFn);
   return await res.json();
 }
 

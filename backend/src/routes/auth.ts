@@ -11,7 +11,6 @@ import { parsePreferences, ProfileValidationError } from "../player/profile.ts";
 import { hashPassword, verifyPassword } from "../auth/password.ts";
 import { signSessionToken, verifySessionToken } from "../auth/jwt.ts";
 import { createAuthToken, consumeAuthToken } from "../auth/tokens.ts";
-import { isAdminEmail } from "./admin.ts";
 import {
   domainAcceptsMail,
   emailDomain,
@@ -163,7 +162,6 @@ export function createAuthRoutes(deps: AuthEmailDeps): Hono {
       email: user.email,
       emailVerified: user.emailVerified,
       legalNoticeAcceptedAt: user.legalNoticeAcceptedAt,
-      isAdmin: isAdminEmail(user.email),
     });
   });
 
